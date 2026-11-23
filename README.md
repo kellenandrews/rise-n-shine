@@ -14,38 +14,3 @@ Open the folder in VS Code with the PlatformIO extension, or:
 
     pio run -t upload
     pio device monitor
-
-## Parts
-
-From the MakerBag / lab: ESP32 MakerBoard, capacitive touch (copper tape pad), NeoPixel ring, OLED, ultrasonic sensor, LDR (photoresistor), potentiometer.
-
-Ordered: AM2320 I2C temperature and humidity sensor, DFPlayer Mini + audio amp + speaker.
-
-## Plan
-
-### Hardware
-
-- [x] Order and purchase items
-- [ ] 3D print case
-- [ ] Put the parts together on a breadboard
-- [ ] Condense the circuit to fit in the 3D case
-
-### Software
-
-- [ ] Show the time and next alarm on the OLED
-- [ ] NeoPixel brightens before the alarm
-- [ ] Dim NeoPixel light when dark in the room
-- [ ] DFPlayer plays the alarm and sleep sounds
-- [ ] Show temperature and humidity on the OLED
-- [ ] Ultrasonic detects a hand and snoozes
-- [ ] Alarm only stops when you stand in front of the clock
-- [ ] Potentiometer controls brightness
-- [ ] Save temperature and humidity readings overnight
-- [ ] Set alarms and sound volumes on the web page
-- [ ] Show the overnight log on the web page
-
-### Who does what
-
-- Kate: web page and case
-- Kellen: hardware and sensors
-- Eric: light, sound, and display
