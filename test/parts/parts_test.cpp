@@ -9,6 +9,7 @@
  *   2  AM2320         (temperature + humidity every 2 s)
  *   3  DFPlayer       (plays track 1;  + / - volume,  n next track,  p pause/resume)
  *   4  Ultrasonic     (distance 5 times a second)
+ *   5  Presence       (prints WAVE and STANDING as they happen)
  *   0  stop the current test
  * Or press B1 to step to the next test.
  */
@@ -18,10 +19,12 @@
 #include <Adafruit_AM2320.h>
 #include <DFRobotDFPlayerMini.h>
 #include "../../src/pins.h"
+#include "../../src/presence.h"
 
 Adafruit_AM2320 am2320;
 HardwareSerial dfSerial(2);
 DFRobotDFPlayerMini player;
+Presence presence;
 
 int current = 0;            // which test is running, 0 = none
 unsigned long lastRun = 0;  // millis() of the last reading
@@ -148,6 +151,30 @@ void runUltrasonic() {
   Serial.printf("  %6.1f cm\n", cm);
 }
 
+// ---------- 5. Presence ----------
+bool wasStanding = false;
+
+void startPresence() {
+  Serial.println("\n[5] Presence");
+  Serial.println("  Swipe a hand close to the sensor -> WAVE");
+  Serial.println("  Stand 25-80 cm away for 3 s      -> STANDING");
+  presence.begin();
+  wasStanding = false;
+}
+
+void runPresence() {
+  presence.update();
+
+  if (presence.handWaved()) {
+    Serial.printf("  WAVE      (%.0f cm)\n", presence.distanceCm());
+  }
+
+  bool standing = presence.isStandingInFront();
+  if (standing && !wasStanding) Serial.println("  STANDING");
+  if (!standing && wasStanding) Serial.println("  left");
+  wasStanding = standing;
+}
+
 // ---------- menu ----------
 void printMenu() {
   Serial.println("\n=== Rise N Shine parts test ===");
@@ -155,6 +182,7 @@ void printMenu() {
   Serial.println("  2  AM2320 temperature / humidity");
   Serial.println("  3  DFPlayer sound");
   Serial.println("  4  Ultrasonic distance");
+  Serial.println("  5  Presence (wave / standing)");
   Serial.println("  0  stop");
   Serial.println("Type a number, or press B1 for the next test.");
 }
@@ -168,6 +196,7 @@ void startTest(int n) {
     case 2: startAM2320(); break;
     case 3: startDFPlayer(); break;
     case 4: startUltrasonic(); break;
+    case 5: startPresence(); break;
     default: current = 0; printMenu(); break;
   }
 }
@@ -183,18 +212,19 @@ void setup() {
 void loop() {
   while (Serial.available()) {
     char c = Serial.read();
-    if (c >= '0' && c <= '4') startTest(c - '0');
+    if (c >= '0' && c <= '5') startTest(c - '0');
     else if (current == 3) dfPlayerKey(c);
   }
 
   bool button = digitalRead(BUTTON);
   if (button == LOW && lastButton == HIGH) {
     delay(30);  // debounce
-    startTest(current % 4 + 1);
+    startTest(current % 5 + 1);
   }
   lastButton = button;
 
   if (current == 2) runAM2320();
   if (current == 3) runDFPlayer();
   if (current == 4) runUltrasonic();
+  if (current == 5) runPresence();
 }
