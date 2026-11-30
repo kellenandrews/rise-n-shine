@@ -1,20 +1,19 @@
-// Alarm: the rules of the clock. No sensors or lights in here, only decisions.
 #pragma once
 
 #include "sound.h"
 #include "timekeeper.h"
 
 enum class AlarmState {
-  Idle,      // nothing happening
-  Sunrise,   // light is brightening, alarm has not sounded yet
-  Ringing,   // alarm sound is playing
-  Snoozed,   // quiet for a few minutes, will ring again
+  Idle,
+  Sunrise,
+  Ringing,
+  Snoozed,
 };
 
 struct AlarmSettings {
-  ClockTime time;       // when the alarm rings
+  ClockTime time;
   bool enabled;
-  int sunriseMinutes;   // how long before `time` the light starts
+  int sunriseMinutes;
   int snoozeMinutes;
   Track sound;
   int volumePercent;
@@ -23,15 +22,22 @@ struct AlarmSettings {
 class Alarm {
 public:
   void begin(AlarmSettings settings);
-  void update(ClockTime now);    // call every loop; moves between states
+  void update(ClockTime now);
 
   AlarmState state();
   bool isRinging();
-  float sunriseProgress();       // 0.0 to 1.0 during Sunrise, 1.0 while Ringing, else 0.0
+  float sunriseProgress();
 
-  void snooze();                 // Ringing -> Snoozed
-  void stop();                   // Ringing or Snoozed -> Idle, until tomorrow
+  void snooze();
+  void stop();
 
   AlarmSettings settings();
   void setSettings(AlarmSettings settings);
+
+private:
+  AlarmSettings current = {};
+  AlarmState currentState = AlarmState::Idle;
+  ClockTime latestTime = {0, 0};
+  ClockTime snoozedAt = {0, 0};
+  bool doneForToday = false;
 };
