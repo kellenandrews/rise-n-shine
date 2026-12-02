@@ -4,21 +4,22 @@
 
 #include <Arduino.h>
 #include <Wire.h>
-#include <SSD1306Wire.h>
-#include <Adafruit_NeoPixel.h>
+#include <esp_system.h>
 #include "pins.h"
 #include "pitches.h"
 #include "font.h"
 #include "alarms.h"
 #include "climate.h"
+#include "controls.h"
+#include "light.h"
 #include "presence.h"
+#include "screen.h"
 #include "sleeplog.h"
+#include "sleepsounds.h"
+#include "sound.h"
 #include "storage.h"
 #include "timekeeper.h"
 #include "web.h"
-
-SSD1306Wire lcd(0x3c, SDA, SCL);
-Adafruit_NeoPixel ring(16, NEOPIXEL, NEO_GRB + NEO_KHZ800);
 
 TimeKeeper timeKeeper;
 Alarms alarms;
@@ -28,37 +29,73 @@ SleepLog sleepLog;
 Presence presence;
 Web web;
 
+// Outputs
+Light light;
+Sound sound;
+SleepSounds sleepSounds;
+Screen screen;
+Controls controls;
+
 AlarmState lastReportedState = AlarmState::Idle;
+bool nightLightOn = false;
+
+void updateScreen(bool clockSet, ClockTime now);
+
+// Why the board last restarted. "brownout" means the power dipped, e.g. the speaker or LEDs pulled too much.
+const char* resetReason() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:  return "power on";
+    case ESP_RST_EXT:      return "reset button";
+    case ESP_RST_SW:       return "restarted by code";
+    case ESP_RST_PANIC:    return "CRASH (see the error above)";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:      return "WATCHDOG (something got stuck)";
+    case ESP_RST_BROWNOUT: return "BROWNOUT (power dipped too low)";
+    default:               return "other";
+  }
+}
+
+// Shows each startup step on the screen and in the Serial Monitor, so a hang shows where it stopped.
+void startupStep(const char* step) {
+  Serial.printf("Startup: %s...\n", step);
+  screen.showStartup(step);
+}
 
 void setup() {
   Serial.begin(115200);
+  delay(200);
+  Serial.printf("\n\nRise N Shine starting. Last restart: %s\n", resetReason());
 
   pinMode(BUTTON, INPUT_PULLUP);
   pinMode(LED, OUTPUT);
   pinMode(BUZZER, OUTPUT);
-  ledcSetup(0, 5000, 8);
-  ledcAttachPin(BUZZER, 0);
+  ledcAttach(BUZZER, 5000, 8);   // ESP32 core 3.x and later: set up by pin. Play with ledcWriteTone(BUZZER, hz).
 
-  ring.begin();
-  ring.setBrightness(32);
-  ring.clear();
-  ring.show();
+  screen.begin();             // shows "Rise N Shine" while the rest starts up
+  startupStep("Light");
+  light.begin();
+  startupStep("Controls");
+  controls.begin();
+  startupStep("Sound");
+  sound.begin();              // takes about 2 seconds while the DFPlayer resets
+  sleepSounds.begin(sound);
 
-  lcd.init();
-  lcd.flipScreenVertically();
-  lcd.setFont(ArialMT_Plain_24);
-  lcd.clear();
-  lcd.drawString(0, 0, "Rise N Shine");
-  lcd.display();
-
+  startupStep("Saved alarms");
   storage.begin();
   storage.loadAlarms(alarms);
   sleepLog.begin();
   for (int i = 0; i < alarms.count(); i++) printAlarm("Alarm loaded", alarms.settings(i));
+  startupStep("Distance sensor");
   presence.begin();
   if (!climate.begin()) Serial.println("AM2320 did not answer: check SDA 21 / SCL 22");
+  startupStep("WiFi");
   web.begin(alarms, sleepLog, storage, timeKeeper);
   timeKeeper.begin();
+
+  Serial.println("Startup: done");
+  if (!web.isConnected()) screen.showMessage("WiFi: Rise N Shine", 10000);
+  updateScreen(false, ClockTime{0, 0});   // swap the splash for the clock screen right away
 }
 
 void announceRoomChanges() {
@@ -104,7 +141,7 @@ void announceAlarmChanges(ClockTime now) {
   lastReportedState = state;
 
   AlarmSettings settings = alarms.activeSettings();
-  char time[9], alarmTime[9], snoozeEnds[9];
+  char time[9], alarmTime[9], snoozeEnds[9], message[32];
   formatTime(now, time, sizeof(time));
   formatTime(settings.time, alarmTime, sizeof(alarmTime));
   formatTime(addMinutes(now, settings.snoozeMinutes), snoozeEnds, sizeof(snoozeEnds));
@@ -112,38 +149,133 @@ void announceAlarmChanges(ClockTime now) {
   switch (state) {
     case AlarmState::Sunrise:
       Serial.printf("%s  Sunrise started, the alarm rings at %s\n", time, alarmTime);
+      screen.showMessage("Good morning soon");
       break;
     case AlarmState::Ringing:
       if (previous == AlarmState::Snoozed) Serial.printf("%s  Snooze over, ringing again\n", time);
       else Serial.printf("%s  Alarm ringing\n", time);
+      screen.showMessage("Wave: snooze  Stand: off");
       break;
     case AlarmState::Snoozed:
       Serial.printf("%s  Snoozed until %s\n", time, snoozeEnds);
+      snprintf(message, sizeof(message), "Snoozed until %s", snoozeEnds);
+      screen.showMessage(message);
       break;
     case AlarmState::Idle:
       if (previous == AlarmState::Sunrise) Serial.printf("%s  Sunrise cancelled, no alarm today\n", time);
       else Serial.printf("%s  Alarm stopped\n", time);
+      screen.clearMessage();
+      screen.showMessage(previous == AlarmState::Sunrise ? "Sunrise cancelled" : "Alarm off", 5000);
       break;
   }
 }
 
+// The soonest enabled alarm, for the top line of the screen. False when none are on.
+bool findNextAlarm(ClockTime now, ClockTime& next) {
+  int soonest = -1;
+  for (int i = 0; i < alarms.count(); i++) {
+    AlarmSettings settings = alarms.settings(i);
+    if (!settings.enabled) continue;
+    int minutes = minutesBetween(now, settings.time);
+    if (soonest == -1 || minutes < soonest) {
+      soonest = minutes;
+      next = settings.time;
+    }
+  }
+  return soonest != -1;
+}
+
+// ---------- Outputs ----------
+
+// Touch pad: night light on/off.
+void handleNightLightPad() {
+  if (!controls.padTapped()) return;
+  nightLightOn = !nightLightOn;
+  Serial.println(nightLightOn ? "Night light on" : "Night light off");
+  screen.showMessage(nightLightOn ? "Night light on" : "Night light off", 2000);
+}
+
+// B1 and the knob: sleep sounds. Tell the screen when the sound or volume changes.
+void updateSleepSounds() {
+  sleepSounds.setAllowed(alarms.state() != AlarmState::Ringing);
+  bool wasOn = sleepSounds.isOn();
+  Track wasTrack = sleepSounds.track();
+  int wasVolume = sleepSounds.volumePercent();
+
+  sleepSounds.update(controls);
+
+  if (sleepSounds.isOn() != wasOn || sleepSounds.track() != wasTrack || sleepSounds.volumePercent() != wasVolume) {
+    char message[32];
+    if (!sleepSounds.isOn() && alarms.state() != AlarmState::Idle) {
+      return;   // the alarm took over the speaker; keep the alarm's message on screen
+    } else if (!sleepSounds.isOn()) {
+      snprintf(message, sizeof(message), "Sleep sound off");
+    } else {
+      const char* name = sleepSounds.track() == TRACK_RAIN  ? "Rain"
+                       : sleepSounds.track() == TRACK_OCEAN ? "Ocean" : "White noise";
+      snprintf(message, sizeof(message), "%s  %d%%", name, sleepSounds.volumePercent());
+    }
+    screen.showMessage(message, 3000);
+  }
+}
+
+// The ring: sunrise while an alarm is going, otherwise the night light or nothing.
+void updateLight() {
+  AlarmState state = alarms.state();
+  if (state != AlarmState::Idle) {
+    nightLightOn = false;   // the sunrise takes over; the night light stays off afterwards
+    light.showSunrise(alarms.sunriseProgress());
+  } else if (nightLightOn) {
+    light.showNightLight();
+  } else {
+    light.off();
+  }
+}
+
+void updateScreen(bool clockSet, ClockTime now) {
+  if (clockSet) {
+    ClockTime next = {0, 0};
+    bool anyAlarm = findNextAlarm(now, next);
+    screen.showClock(now, next, anyAlarm);
+  } else {
+    screen.showNoClock();
+  }
+
+  if (sleepLog.count() > 0) {
+    ClimateReading newest = sleepLog.get(sleepLog.count() - 1);
+    screen.showClimate(newest.temperatureF, newest.humidity);
+  }
+  screen.update();
+}
+
 void loop() {
   web.update();
+  controls.update();
+  sound.update();
   presence.setLearning(alarms.state() == AlarmState::Idle);
   presence.update();
   announceRoomChanges();
 
-  if (!timeKeeper.isSet()) return;
-  ClockTime now = timeKeeper.now();
-  announceClockSet(now);
-  logClimate(now);
+  bool waved = presence.handWaved();
+  bool stood = presence.isStandingInFront();
+  if (waved) Serial.println("Hand wave seen");
 
-  alarms.update(now);
-  if (presence.handWaved()) {
-    Serial.println("Hand wave seen");
-    alarms.snooze();
+  handleNightLightPad();
+  updateSleepSounds();
+
+  bool clockSet = timeKeeper.isSet();
+  ClockTime now = clockSet ? timeKeeper.now() : ClockTime{0, 0};
+  if (clockSet) {
+    announceClockSet(now);
+    logClimate(now);
+
+    alarms.update(now);
+    if (waved) alarms.snooze();
+    if (stood) alarms.stop();
+
+    announceAlarmChanges(now);
   }
-  if (presence.isStandingInFront()) alarms.stop();
 
-  announceAlarmChanges(now);
+  updateLight();
+  updateScreen(clockSet, now);
 }

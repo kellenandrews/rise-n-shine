@@ -4,7 +4,7 @@
 // From the labs
 #define BUTTON      0    // B1, INPUT_PULLUP
 #define LED         2    // on-board LED
-#define BUZZER      17   // buzzer, ledc channel 0 (backup sound)
+#define BUZZER      17   // buzzer, ledcAttach(BUZZER, ...) in setup() (backup sound)
 #define NEOPIXEL    25   // NeoPixel ring data
 #define POT         36   // potentiometer (A0)
 #define TRIG        5    // ultrasonic trigger
