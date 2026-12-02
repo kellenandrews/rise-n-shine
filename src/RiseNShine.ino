@@ -9,7 +9,7 @@
 #include "pins.h"
 #include "pitches.h"
 #include "font.h"
-#include "alarm.h"
+#include "alarms.h"
 #include "presence.h"
 #include "sleeplog.h"
 #include "storage.h"
@@ -20,7 +20,7 @@ SSD1306Wire lcd(0x3c, SDA, SCL);
 Adafruit_NeoPixel ring(16, NEOPIXEL, NEO_GRB + NEO_KHZ800);
 
 TimeKeeper timeKeeper;
-Alarm clockAlarm;
+Alarms alarms;
 Storage storage;
 SleepLog sleepLog;
 Presence presence;
@@ -50,32 +50,77 @@ void setup() {
   lcd.display();
 
   storage.begin();
-  clockAlarm.begin(storage.loadAlarm());
+  storage.loadAlarms(alarms);
   sleepLog.begin();
+  for (int i = 0; i < alarms.count(); i++) printAlarm("Alarm loaded", alarms.settings(i));
   presence.begin();
-  web.begin(clockAlarm, sleepLog, storage, timeKeeper);
+  web.begin(alarms, sleepLog, storage, timeKeeper);
   timeKeeper.begin();
 }
 
-void reportStateChanges(ClockTime now) {
-  AlarmState state = clockAlarm.state();
+void announceRoomChanges() {
+  static float announcedCm = -100;
+  if (!presence.knowsRoom() || fabs(presence.roomCm() - announcedCm) < 5) return;
+  announcedCm = presence.roomCm();
+  Serial.printf("Room learned: usually %.0f cm in front\n", announcedCm);
+}
+
+void announceClockSet(ClockTime now) {
+  static bool announced = false;
+  if (announced) return;
+  announced = true;
+
+  char time[9];
+  formatTime(now, time, sizeof(time));
+  Serial.printf("Clock set: it's %s\n", time);
+}
+
+void announceAlarmChanges(ClockTime now) {
+  AlarmState state = alarms.state();
   if (state == lastReportedState) return;
+  AlarmState previous = lastReportedState;
   lastReportedState = state;
 
-  const char* names[] = {"Idle", "Sunrise", "Ringing", "Snoozed"};
-  Serial.printf("%02d:%02d  %s\n", now.hour, now.minute, names[(int)state]);
+  AlarmSettings settings = alarms.activeSettings();
+  char time[9], alarmTime[9], snoozeEnds[9];
+  formatTime(now, time, sizeof(time));
+  formatTime(settings.time, alarmTime, sizeof(alarmTime));
+  formatTime(addMinutes(now, settings.snoozeMinutes), snoozeEnds, sizeof(snoozeEnds));
+
+  switch (state) {
+    case AlarmState::Sunrise:
+      Serial.printf("%s  Sunrise started, the alarm rings at %s\n", time, alarmTime);
+      break;
+    case AlarmState::Ringing:
+      if (previous == AlarmState::Snoozed) Serial.printf("%s  Snooze over, ringing again\n", time);
+      else Serial.printf("%s  Alarm ringing\n", time);
+      break;
+    case AlarmState::Snoozed:
+      Serial.printf("%s  Snoozed until %s\n", time, snoozeEnds);
+      break;
+    case AlarmState::Idle:
+      if (previous == AlarmState::Sunrise) Serial.printf("%s  Sunrise cancelled, no alarm today\n", time);
+      else Serial.printf("%s  Alarm stopped\n", time);
+      break;
+  }
 }
 
 void loop() {
   web.update();
+  presence.setLearning(alarms.state() == AlarmState::Idle);
   presence.update();
+  announceRoomChanges();
 
   if (!timeKeeper.isSet()) return;
   ClockTime now = timeKeeper.now();
+  announceClockSet(now);
 
-  clockAlarm.update(now);
-  if (presence.handWaved()) clockAlarm.snooze();
-  if (presence.isStandingInFront()) clockAlarm.stop();
+  alarms.update(now);
+  if (presence.handWaved()) {
+    Serial.println("Hand wave seen");
+    alarms.snooze();
+  }
+  if (presence.isStandingInFront()) alarms.stop();
 
-  reportStateChanges(now);
+  announceAlarmChanges(now);
 }
