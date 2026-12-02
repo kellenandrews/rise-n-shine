@@ -8,6 +8,8 @@ struct ClockTime {
 };
 
 int minutesBetween(ClockTime from, ClockTime to);   // going forward, wraps past midnight: 0 to 1439
+ClockTime addMinutes(ClockTime time, int minutes);  // wraps past midnight
+void formatTime(ClockTime time, char* text, int size);   // "7:30 AM"; needs at least 9 characters
 
 class TimeKeeper {
 public:
