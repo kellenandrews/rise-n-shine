@@ -11,10 +11,10 @@
 #define ECHO        16   // ultrasonic echo
 
 // New for the project (check against the MakerBoard header before wiring)
-#define LDR         34   // photoresistor, analog in (input-only pin)
+#define LDR         32   // photoresistor, analog in (34 is B0 on the MakerBoard; 32 is ADC1, so it still reads with WiFi on)
 #define TOUCH_PAD   T0   // capacitive touch pad (GPIO 4)
-#define DFPLAYER_RX 26   // ESP32 receive  <- DFPlayer TX
-#define DFPLAYER_TX 27   // ESP32 transmit -> DFPlayer RX
+#define DFPLAYER_RX 27   // ESP32 receive  <- DFPlayer TX
+#define DFPLAYER_TX 26   // ESP32 transmit -> DFPlayer RX
 
 // I2C on the default pins, SDA 21 / SCL 22:
 //   OLED   0x3C

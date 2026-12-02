@@ -10,6 +10,7 @@
 #include "pitches.h"
 #include "font.h"
 #include "alarms.h"
+#include "climate.h"
 #include "presence.h"
 #include "sleeplog.h"
 #include "storage.h"
@@ -21,6 +22,7 @@ Adafruit_NeoPixel ring(16, NEOPIXEL, NEO_GRB + NEO_KHZ800);
 
 TimeKeeper timeKeeper;
 Alarms alarms;
+Climate climate;
 Storage storage;
 SleepLog sleepLog;
 Presence presence;
@@ -54,6 +56,7 @@ void setup() {
   sleepLog.begin();
   for (int i = 0; i < alarms.count(); i++) printAlarm("Alarm loaded", alarms.settings(i));
   presence.begin();
+  if (!climate.begin()) Serial.println("AM2320 did not answer: check SDA 21 / SCL 22");
   web.begin(alarms, sleepLog, storage, timeKeeper);
   timeKeeper.begin();
 }
@@ -73,6 +76,25 @@ void announceClockSet(ClockTime now) {
   char time[9];
   formatTime(now, time, sizeof(time));
   Serial.printf("Clock set: it's %s\n", time);
+}
+
+// Every 10 minutes, add a temperature/humidity reading to the overnight log.
+// If the sensor misses, try again on the next loop (Climate waits 2 s between tries).
+const unsigned long CLIMATE_LOG_GAP_MS = 10UL * 60 * 1000;
+
+void logClimate(ClockTime now) {
+  static unsigned long loggedAt = 0;
+  static bool loggedOnce = false;
+  if (loggedOnce && millis() - loggedAt < CLIMATE_LOG_GAP_MS) return;
+  if (!climate.read()) return;
+
+  loggedAt = millis();
+  loggedOnce = true;
+  sleepLog.record({now, climate.temperatureF(), climate.humidity()});
+
+  char time[9];
+  formatTime(now, time, sizeof(time));
+  Serial.printf("%s  Logged %.1f F, %.0f%% humidity\n", time, climate.temperatureF(), climate.humidity());
 }
 
 void announceAlarmChanges(ClockTime now) {
@@ -114,6 +136,7 @@ void loop() {
   if (!timeKeeper.isSet()) return;
   ClockTime now = timeKeeper.now();
   announceClockSet(now);
+  logClimate(now);
 
   alarms.update(now);
   if (presence.handWaved()) {
