@@ -111,10 +111,6 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
     </div>
   </section>
 
-  <div class="group" id="setClockGroup" hidden>
-    <button class="row link" id="setClock">Set clock from this phone</button>
-  </div>
-
   <div class="group" id="alarmList">
     <div class="row empty"><span class="skeleton">No Alarms</span></div>
   </div>
@@ -248,6 +244,7 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
   }
 
   async function saveAlarm(id, settings) {
+    await setClockIfNeeded();
     alarms = await request("/api/alarms", alarmFields(id, settings));
     showAlarms();
     loadStatus();
@@ -327,17 +324,19 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
     byId("humidity").textContent = status.hasClimate ? status.humidity.toFixed(0) + "%" : "--";
   }
 
-  async function loadStatus() {
+  // The clock has no time until it gets it from WiFi or a phone, so give it this phone's time.
+  async function setClockIfNeeded() {
+    if (status && status.timeSet) return;
+    await request("/api/time", { seconds: Math.floor(Date.now() / 1000) });
     status = await request("/api/status");
-    byId("now").textContent = status.timeSet ? formatTime(status.hour, status.minute) : "";
-    byId("setClockGroup").hidden = status.timeSet;
-    showRinging();
-    showBedroom();
   }
 
-  async function setClockFromPhone() {
-    await request("/api/time", { seconds: Math.floor(Date.now() / 1000) });
-    loadStatus();
+  async function loadStatus() {
+    status = await request("/api/status");
+    await setClockIfNeeded();
+    byId("now").textContent = status.timeSet ? formatTime(status.hour, status.minute) : "";
+    showRinging();
+    showBedroom();
   }
 
   async function press(url) {
@@ -381,7 +380,6 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
   byId("alarmForm").addEventListener("submit", saveSheet);
   byId("snooze").addEventListener("click", () => press("/api/snooze"));
   byId("stop").addEventListener("click", () => press("/api/stop"));
-  byId("setClock").addEventListener("click", setClockFromPhone);
 
   loadAlarms().then(loadStatus);
   loadLog();
