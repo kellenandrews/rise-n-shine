@@ -82,10 +82,21 @@ bool Web::joinHomeWifi() {
 
   if (!isConnected()) {
     Serial.println("Could not join WiFi.");
+    printNetworksInRange();
     return false;
   }
   Serial.printf("Page: http://%s.local  or  http://%s\n", ADDRESS_NAME, WiFi.localIP().toString().c_str());
   return true;
+}
+
+// Shows the exact names to put in secrets.h. The ESP32 only sees 2.4 GHz networks.
+void Web::printNetworksInRange() {
+  int found = WiFi.scanNetworks();
+  Serial.printf("WiFi networks the clock can see (%d):\n", found);
+  for (int i = 0; i < found; i++) {
+    Serial.printf("  \"%s\"\n", WiFi.SSID(i).c_str());
+  }
+  WiFi.scanDelete();
 }
 
 void Web::startOwnWifi() {

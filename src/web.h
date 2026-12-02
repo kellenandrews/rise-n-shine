@@ -35,6 +35,7 @@ private:
   TimeKeeper* timeKeeper = nullptr;
 
   bool joinHomeWifi();
+  void printNetworksInRange();
   void startOwnWifi();
   void addRoutes();
 
