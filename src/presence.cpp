@@ -3,7 +3,7 @@
 // It first learns the room: the distance that stays the same for 10 seconds
 // (a wall, the bed, a lamp on the nightstand). Then it watches for changes:
 //   hand wave   something much closer than usual that is gone again within 1 second
-//   standing    something closer than usual that stays for 3 seconds
+//   blocked     something closer than usual that stays for 3 seconds
 // The room is only learned while the alarm is idle, so a person standing
 // there during the alarm never becomes "the usual".
 
@@ -14,17 +14,16 @@
 
 // Learning the room
 const unsigned long LEARN_AFTER_MS = 10000;   // steady this long = the room
-const float STEADY_CM = 5;                    // readings this close count as the same
+const float STEADY_FRACTION = 0.15;           // readings within 15% count as the same
 
 // Hand wave
 const float HAND_FRACTION = 0.5;              // closer than half the room's distance
-const unsigned long WAVE_MAX_MS = 1000;       // and gone again within this long
+const unsigned long WAVE_MAX_MS = 2000;       // and gone again within this long
 const unsigned long WAVE_COOLDOWN_MS = 2000;  // one swipe counts as one wave
 
-// Standing
+// Blocking (standing in front, or a hand held up)
 const float PERSON_FRACTION = 0.75;           // closer than three quarters of the room's distance
-const float PERSON_MIN_CM = 25;               // a body can't be closer; closer is a hand held up
-const unsigned long STANDING_HOLD_MS = 3000;  // how long they must stay to count
+const unsigned long STANDING_HOLD_MS = 3000;  // how long it must stay to count
 
 // The sensor itself
 const unsigned long READING_GAP_MS = 60;      // about 16 readings a second
@@ -42,9 +41,8 @@ void Presence::begin() {
   for (int i = 0; i < RECENT_COUNT; i++) {
     recentCm[i] = FARTHEST_CM;
   }
+  readingsTaken = 0;
   roomKnown = false;
-  steadyCm = FARTHEST_CM;
-  steadySince = millis();
 }
 
 void Presence::update() {
@@ -55,6 +53,13 @@ void Presence::update() {
   latestCm = measureCm();
   recentCm[nextSlot] = latestCm;
   nextSlot = (nextSlot + 1) % RECENT_COUNT;
+
+  if (readingsTaken < RECENT_COUNT) {   // still filling up with real readings
+    readingsTaken++;
+    steadyCm = medianOfRecent();
+    steadySince = now;
+    return;
+  }
 
   learnRoom(now);
   if (!roomKnown) return;
@@ -84,6 +89,12 @@ bool Presence::handWaved() {
   return waved;
 }
 
+bool Presence::stoodInFront() {
+  bool stood = standWaiting;
+  standWaiting = false;   // report each arrival only once
+  return stood;
+}
+
 bool Presence::isStandingInFront() {
   return standing;
 }
@@ -92,7 +103,7 @@ bool Presence::isStandingInFront() {
 // Whatever stays at the same distance for 10 seconds is the room.
 void Presence::learnRoom(unsigned long now) {
   float typicalCm = medianOfRecent();
-  if (fabs(typicalCm - steadyCm) > STEADY_CM) {   // something moved: start timing again
+  if (fabs(typicalCm - steadyCm) > steadyCm * STEADY_FRACTION) {   // something moved: start timing again
     steadyCm = typicalCm;
     steadySince = now;
     return;
@@ -128,7 +139,7 @@ void Presence::checkForWave(unsigned long now) {
 // so one reading that misses the person does not restart the timer.
 void Presence::checkForStanding(unsigned long now) {
   float typicalCm = medianOfRecent();
-  bool inFront = typicalCm < usualCm * PERSON_FRACTION && typicalCm >= PERSON_MIN_CM;
+  bool inFront = typicalCm < usualCm * PERSON_FRACTION;
 
   if (!inFront) {
     personInFront = false;
@@ -139,7 +150,9 @@ void Presence::checkForStanding(unsigned long now) {
     personInFront = true;
     personArrivedAt = now;
   }
+  bool wasStanding = standing;
   standing = now - personArrivedAt >= STANDING_HOLD_MS;
+  if (standing && !wasStanding) standWaiting = true;
 }
 
 // Send a short ping and time how long the echo takes to come back.

@@ -1,6 +1,6 @@
 // Presence: ultrasonic sensor. Tells a hand wave from a person standing there.
 //   A hand passes in front and is gone again   -> handWaved()          (snooze)
-//   Someone stays in front for 3 seconds        -> isStandingInFront() (alarm off)
+//   Something blocks it for 3 seconds          -> stoodInFront()      (alarm off)
 // Everything is judged against the room's usual distance, which it learns on its own.
 #pragma once
 
@@ -15,13 +15,15 @@ public:
   float roomCm();                      // the room's usual distance
 
   bool handWaved();                    // true once each time a hand passes
-  bool isStandingInFront();            // true while someone has stayed in front for 3 seconds
+  bool stoodInFront();                 // true once each time someone arrives and stays 3 seconds
+  bool isStandingInFront();            // true the whole time they stay
 
 private:
   static const int RECENT_COUNT = 5;   // how many readings the median looks at
   float recentCm[RECENT_COUNT];
   int nextSlot = 0;
   float latestCm = 0;
+  int readingsTaken = 0;               // nothing is judged until the recent readings are all real
   unsigned long lastReadingAt = 0;
 
   bool learning = true;
@@ -38,6 +40,7 @@ private:
   bool personInFront = false;
   unsigned long personArrivedAt = 0;
   bool standing = false;
+  bool standWaiting = false;           // someone stood there and nobody has asked yet
 
   float measureCm();
   float medianOfRecent();
