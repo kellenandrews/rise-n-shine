@@ -23,9 +23,27 @@ static const char* stateName(AlarmState state) {
   }
 }
 
+static const char* soundName(Track sound) {
+  switch (sound) {
+    case TRACK_WHITE_NOISE: return "White noise";
+    case TRACK_RAIN:        return "Rain";
+    case TRACK_OCEAN:       return "Ocean";
+    default:                return "Alarm";
+  }
+}
 
-bool Web::begin(Alarm& alarm, SleepLog& log, Storage& storage, TimeKeeper& timeKeeper) {
-  this->alarm = &alarm;
+void printAlarm(const char* label, AlarmSettings settings) {
+  char time[9];
+  formatTime(settings.time, time, sizeof(time));
+  Serial.printf("%s: %s, %s, %d min sunrise, %d min snooze, %s sound at %d%%\n",
+                label, time, settings.enabled ? "on" : "off",
+                settings.sunriseMinutes, settings.snoozeMinutes,
+                soundName(settings.sound), settings.volumePercent);
+}
+
+
+bool Web::begin(Alarms& alarms, SleepLog& log, Storage& storage, TimeKeeper& timeKeeper) {
+  this->alarms = &alarms;
   this->log = &log;
   this->storage = &storage;
   this->timeKeeper = &timeKeeper;
@@ -80,10 +98,13 @@ void Web::startOwnWifi() {
 void Web::addRoutes() {
   server.on("/", HTTP_GET, [this]() { server.send_P(200, "text/html", WEB_PAGE); });
   server.on("/api/status", HTTP_GET, [this]() { sendStatus(); });
-  server.on("/api/alarm", HTTP_GET, [this]() { sendAlarm(); });
-  server.on("/api/alarm", HTTP_POST, [this]() { saveAlarm(); });
+  server.on("/api/alarms", HTTP_GET, [this]() { sendAlarms(); });
+  server.on("/api/alarms", HTTP_POST, [this]() { saveAlarm(); });
+  server.on("/api/alarms/delete", HTTP_POST, [this]() { deleteAlarm(); });
   server.on("/api/log", HTTP_GET, [this]() { sendLog(); });
   server.on("/api/time", HTTP_POST, [this]() { setTimeFromPhone(); });
+  server.on("/api/snooze", HTTP_POST, [this]() { snoozeFromPhone(); });
+  server.on("/api/stop", HTTP_POST, [this]() { stopFromPhone(); });
   server.onNotFound([this]() { server.send(404, "text/plain", "Not found"); });
 }
 
@@ -94,28 +115,33 @@ void Web::sendStatus() {
   ClimateReading newest = hasClimate ? log->get(log->count() - 1) : ClimateReading{};
   char json[200];
   snprintf(json, sizeof(json),
-           "{\"timeSet\":%s,\"hour\":%d,\"minute\":%d,\"state\":\"%s\","
+           "{\"timeSet\":%s,\"hour\":%d,\"minute\":%d,\"state\":\"%s\",\"active\":%d,"
            "\"hasClimate\":%s,\"temperatureF\":%.1f,\"humidity\":%.1f}",
            timeKeeper->isSet() ? "true" : "false", now.hour, now.minute,
-           stateName(alarm->state()),
+           stateName(alarms->state()), alarms->activeIndex(),
            hasClimate ? "true" : "false",
            newest.temperatureF, newest.humidity);
   server.send(200, "application/json", json);
 }
 
-void Web::sendAlarm() {
-  AlarmSettings settings = alarm->settings();
-  char json[200];
-  snprintf(json, sizeof(json),
-           "{\"hour\":%d,\"minute\":%d,\"enabled\":%s,\"sunriseMinutes\":%d,"
-           "\"snoozeMinutes\":%d,\"sound\":%d,\"volume\":%d}",
-           settings.time.hour, settings.time.minute, settings.enabled ? "true" : "false",
-           settings.sunriseMinutes, settings.snoozeMinutes, settings.sound, settings.volumePercent);
+void Web::sendAlarms() {
+  String json = "[";
+  for (int i = 0; i < alarms->count(); i++) {
+    AlarmSettings settings = alarms->settings(i);
+    char row[200];
+    snprintf(row, sizeof(row),
+             "%s{\"hour\":%d,\"minute\":%d,\"enabled\":%s,\"sunriseMinutes\":%d,"
+             "\"snoozeMinutes\":%d,\"sound\":%d,\"volume\":%d}",
+             i == 0 ? "" : ",", settings.time.hour, settings.time.minute, settings.enabled ? "true" : "false",
+             settings.sunriseMinutes, settings.snoozeMinutes, settings.sound, settings.volumePercent);
+    json += row;
+  }
+  json += "]";
   server.send(200, "application/json", json);
 }
 
 void Web::saveAlarm() {
-  AlarmSettings settings = alarm->settings();
+  AlarmSettings settings;
   settings.time.hour      = constrain(server.arg("hour").toInt(), 0, 23);
   settings.time.minute    = constrain(server.arg("minute").toInt(), 0, 59);
   settings.enabled        = server.arg("enabled") == "1";
@@ -124,9 +150,30 @@ void Web::saveAlarm() {
   settings.sound          = (Track)constrain(server.arg("sound").toInt(), TRACK_ALARM, TRACK_OCEAN);
   settings.volumePercent  = constrain(server.arg("volume").toInt(), 0, 100);
 
-  alarm->setSettings(settings);
-  storage->saveAlarm(settings);
-  sendAlarm();
+  int id = server.hasArg("id") ? server.arg("id").toInt() : -1;
+  bool isNew = id < 0 || id >= alarms->count();
+  if (isNew) {
+    if (alarms->add(settings) < 0) {
+      server.send(409, "text/plain", "The clock holds 10 alarms. Delete one first.");
+      return;
+    }
+  } else {
+    alarms->change(id, settings);
+  }
+
+  storage->saveAlarms(*alarms);
+  printAlarm(isNew ? "Alarm added" : "Alarm saved", settings);
+  sendAlarms();
+}
+
+void Web::deleteAlarm() {
+  int id = server.arg("id").toInt();
+  if (id >= 0 && id < alarms->count()) {
+    printAlarm("Alarm deleted", alarms->settings(id));
+    alarms->remove(id);
+    storage->saveAlarms(*alarms);
+  }
+  sendAlarms();
 }
 
 void Web::sendLog() {
@@ -149,5 +196,18 @@ void Web::setTimeFromPhone() {
     return;
   }
   timeKeeper->setTime(seconds);
+  Serial.println("Clock set from phone");
+  sendStatus();
+}
+
+void Web::snoozeFromPhone() {
+  Serial.println("Snooze tapped on phone");
+  alarms->snooze();
+  sendStatus();
+}
+
+void Web::stopFromPhone() {
+  Serial.println("Stop tapped on phone");
+  alarms->stop();
   sendStatus();
 }

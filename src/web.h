@@ -2,28 +2,34 @@
 //
 // Requests the page makes:
 //   GET  /            the web page
-//   GET  /api/status  time, alarm state, newest temperature and humidity
-//   GET  /api/alarm   current alarm settings
-//   POST /api/alarm   change alarm time, sound, volume
+//   GET  /api/status  time, alarm state, which alarm is going, newest temperature and humidity
+//   GET  /api/alarms         the list of alarms
+//   POST /api/alarms         add an alarm, or change one (field "id"; -1 adds)
+//   POST /api/alarms/delete  delete an alarm (field "id")
 //   GET  /api/log     overnight readings
 //   POST /api/time    set the clock from the phone's time
+//   POST /api/snooze  snooze the ringing alarm
+//   POST /api/stop    stop the alarm that is going
 #pragma once
 
 #include <WebServer.h>
-#include "alarm.h"
+#include "alarms.h"
 #include "sleeplog.h"
 #include "storage.h"
 #include "timekeeper.h"
 
+// Prints the settings over serial, e.g. "Alarm saved: 7:30 AM, on, 30 min sunrise, ..."
+void printAlarm(const char* label, AlarmSettings settings);
+
 class Web {
 public:
-  bool begin(Alarm& alarm, SleepLog& log, Storage& storage, TimeKeeper& timeKeeper);
+  bool begin(Alarms& alarms, SleepLog& log, Storage& storage, TimeKeeper& timeKeeper);
   void update();        // call every loop; answers requests
   bool isConnected();   // true when on home WiFi, false when running its own network
 
 private:
   WebServer server{80};
-  Alarm* alarm = nullptr;
+  Alarms* alarms = nullptr;
   SleepLog* log = nullptr;
   Storage* storage = nullptr;
   TimeKeeper* timeKeeper = nullptr;
@@ -33,8 +39,11 @@ private:
   void addRoutes();
 
   void sendStatus();
-  void sendAlarm();
+  void sendAlarms();
   void saveAlarm();
+  void deleteAlarm();
   void sendLog();
   void setTimeFromPhone();
+  void snoozeFromPhone();
+  void stopFromPhone();
 };
