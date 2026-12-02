@@ -12,6 +12,7 @@
 #include "alarms.h"
 #include "presence.h"
 #include "sleeplog.h"
+#include "sound.h"
 #include "storage.h"
 #include "timekeeper.h"
 #include "web.h"
@@ -24,6 +25,7 @@ Alarms alarms;
 Storage storage;
 SleepLog sleepLog;
 Presence presence;
+Sound sound;
 Web web;
 
 AlarmState lastReportedState = AlarmState::Idle;
@@ -33,9 +35,6 @@ void setup() {
 
   pinMode(BUTTON, INPUT_PULLUP);
   pinMode(LED, OUTPUT);
-  pinMode(BUZZER, OUTPUT);
-  ledcSetup(0, 5000, 8);
-  ledcAttachPin(BUZZER, 0);
 
   ring.begin();
   ring.setBrightness(32);
@@ -54,8 +53,33 @@ void setup() {
   sleepLog.begin();
   for (int i = 0; i < alarms.count(); i++) printAlarm("Alarm loaded", alarms.settings(i));
   presence.begin();
-  web.begin(alarms, sleepLog, storage, timeKeeper);
+  bool playerReady = sound.begin();
+  Serial.println(playerReady ? "Sound: DFPlayer and SD card ready" : "Sound: no DFPlayer or SD card, using the buzzer");
+  web.begin(alarms, sleepLog, sound, storage, timeKeeper);
   timeKeeper.begin();
+}
+
+// A sleep sound plays until a sunrise starts. The alarm sound plays while an alarm rings.
+void playTheRightSound() {
+  Track playing = sound.playingTrack();
+
+  bool alarmIsGoing = alarms.state() != AlarmState::Idle;
+  if (isSleepTrack(playing) && alarmIsGoing) {
+    sound.stop();
+    playing = TRACK_NONE;
+    Serial.println("Sleep sound stopped for the alarm");
+  }
+
+  bool ringing = alarms.isRinging();
+  if (ringing && !isAlarmTrack(playing)) {
+    AlarmSettings ringingAlarm = alarms.activeSettings();
+    Track alarmSound = isAlarmTrack(ringingAlarm.sound) ? ringingAlarm.sound : TRACK_MORNING_JOY;
+    sound.setVolume(ringingAlarm.volumePercent);
+    sound.loop(alarmSound);
+  }
+  if (!ringing && isAlarmTrack(playing)) {
+    sound.stop();
+  }
 }
 
 void announceRoomChanges() {
@@ -109,6 +133,7 @@ void loop() {
   web.update();
   presence.setLearning(alarms.state() == AlarmState::Idle);
   presence.update();
+  sound.update();
   announceRoomChanges();
 
   bool waved = presence.handWaved();         // read every loop so nothing old is left waiting
@@ -123,6 +148,7 @@ void loop() {
   alarms.update(now);
   if (waved) alarms.snooze();
   if (stood) alarms.stop();
+  playTheRightSound();
 
   announceAlarmChanges(now);
 }

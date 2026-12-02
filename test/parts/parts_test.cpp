@@ -18,8 +18,8 @@
 #include <Wire.h>
 #include <Adafruit_AM2320.h>
 #include <DFRobotDFPlayerMini.h>
-#include "../../src/pins.h"
-#include "../../src/presence.h"
+#include "pins.h"
+#include "presence.h"
 
 Adafruit_AM2320 am2320;
 HardwareSerial dfSerial(2);

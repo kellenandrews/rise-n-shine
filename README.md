@@ -13,8 +13,8 @@ Team: Eric Bragg, Kellen Andrews, Kate Baranova
 
 ## Setup
 
-- WiFi: copy `src/secrets.example.h` to `src/secrets.h` and add your hotspot name and password.
-- Sounds: put MP3s on a micro SD card in an `mp3` folder. Alarms are `0001`–`0005`, sleep sounds `0011`–`0018` (see `src/sound.h`). No card means the alarm beeps on the buzzer.
+- WiFi: copy `src/web/secrets.example.h` to `src/web/secrets.h` and add your hotspot name and password.
+- Sounds: put MP3s on a micro SD card in an `mp3` folder. Alarms are `0001`–`0005`, sleep sounds `0011`–`0018` (see `src/outputs/sound.h`). No card means the alarm beeps on the buzzer.
 - Pins: all in `src/pins.h`.
 
 ## Build
@@ -26,7 +26,7 @@ Team: Eric Bragg, Kellen Andrews, Kate Baranova
 
 ## Code
 
-Each part is its own class in `src/`. `RiseNShine.ino` connects them.
+Each part is its own class in `src/`, grouped into `brain/`, `memory/`, `web/`, `sensors/` and `outputs/`. `RiseNShine.ino` connects them.
 
 - Done: Alarm, Alarms, TimeKeeper, Storage, SleepLog, Web, Presence, Sound
 - To do: Light, Screen, Climate, Room, Controls

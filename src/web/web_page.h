@@ -115,6 +115,21 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
     <div class="row empty"><span class="skeleton">No Alarms</span></div>
   </div>
 
+  <h2>Sleep sound</h2>
+  <div class="group">
+    <label class="row">Sound
+      <select id="sleepTrack">
+        <option value="11">White noise</option><option value="12">Brown noise</option>
+        <option value="13">Rain</option><option value="14">Ocean</option>
+        <option value="15">Pink noise</option><option value="16">Fan</option>
+        <option value="17">Thunderstorm</option><option value="18">Crickets</option>
+      </select>
+    </label>
+    <label class="row">Volume <input type="range" id="sleepVolume" min="0" max="100" value="30"></label>
+    <button class="row link" id="sleepToggle">Play</button>
+    <div class="row empty" id="sleepNeedsCard" hidden>Needs the SD card</div>
+  </div>
+
   <h2>Bedroom</h2>
   <div class="group" id="bedroom">
     <div class="row"><span>Temperature</span><span class="value skeleton" id="temperature">68°F</span></div>
@@ -160,8 +175,8 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
       </label>
       <label class="row">Sound
         <select id="sound">
-          <option value="1">Alarm</option><option value="2">White noise</option>
-          <option value="3">Rain</option><option value="4">Ocean</option>
+          <option value="1">Morning Joy</option><option value="2">Soft Plucks</option>
+          <option value="3">Lo-fi</option><option value="4">Dreamcore</option><option value="5">Chime</option>
         </select>
       </label>
       <label class="row">Volume <input type="range" id="volume" min="0" max="100"></label>
@@ -331,11 +346,38 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
     status = await request("/api/status");
   }
 
+  // ---------- sleep sound ----------
+
+  function showSleepSound() {
+    const playing = status.sleepTrack > 0;
+    byId("sleepToggle").textContent = playing ? "Stop" : "Play";
+    byId("sleepToggle").hidden = !status.sleepSoundsWork;
+    byId("sleepNeedsCard").hidden = status.sleepSoundsWork;
+    if (playing && document.activeElement !== byId("sleepTrack")) byId("sleepTrack").value = status.sleepTrack;
+  }
+
+  async function playSleepSound() {
+    status = await request("/api/sleep", { track: byId("sleepTrack").value, volume: byId("sleepVolume").value });
+    showSleepSound();
+  }
+
+  async function toggleSleepSound() {
+    if (status.sleepTrack > 0) status = await request("/api/sleep/stop", {});
+    else return playSleepSound();
+    showSleepSound();
+  }
+
+  // Changing the sound or volume while one is playing switches to it right away.
+  function changeSleepSound() {
+    if (status && status.sleepTrack > 0) playSleepSound();
+  }
+
   async function loadStatus() {
     status = await request("/api/status");
     await setClockIfNeeded();
     byId("now").textContent = status.timeSet ? formatTime(status.hour, status.minute) : "";
     showRinging();
+    showSleepSound();
     showBedroom();
   }
 
@@ -378,6 +420,9 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
   byId("cancel").addEventListener("click", closeSheet);
   byId("sheet").addEventListener("click", (event) => { if (event.target === byId("sheet")) closeSheet(); });
   byId("alarmForm").addEventListener("submit", saveSheet);
+  byId("sleepToggle").addEventListener("click", toggleSleepSound);
+  byId("sleepTrack").addEventListener("change", changeSleepSound);
+  byId("sleepVolume").addEventListener("change", changeSleepSound);
   byId("snooze").addEventListener("click", () => press("/api/snooze"));
   byId("stop").addEventListener("click", () => press("/api/stop"));
 
