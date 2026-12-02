@@ -111,16 +111,18 @@ void loop() {
   presence.update();
   announceRoomChanges();
 
+  bool waved = presence.handWaved();         // read every loop so nothing old is left waiting
+  bool stood = presence.stoodInFront();
+  if (waved) Serial.println("Hand wave seen");
+  if (stood) Serial.println("Someone stood in front");
+
   if (!timeKeeper.isSet()) return;
   ClockTime now = timeKeeper.now();
   announceClockSet(now);
 
   alarms.update(now);
-  if (presence.handWaved()) {
-    Serial.println("Hand wave seen");
-    alarms.snooze();
-  }
-  if (presence.isStandingInFront()) alarms.stop();
+  if (waved) alarms.snooze();
+  if (stood) alarms.stop();
 
   announceAlarmChanges(now);
 }
