@@ -153,20 +153,28 @@ void runUltrasonic() {
 
 // ---------- 5. Presence ----------
 bool wasStanding = false;
+float learnedCm = -100;
 
 void startPresence() {
   Serial.println("\n[5] Presence");
-  Serial.println("  Swipe a hand close to the sensor -> WAVE");
-  Serial.println("  Stand 25-80 cm away for 3 s      -> STANDING");
+  Serial.println("  Keep still for 10 s while it learns the room");
+  Serial.println("  Swipe a hand past the sensor -> WAVE");
+  Serial.println("  Stand in front of it for 3 s -> STANDING");
   presence.begin();
   wasStanding = false;
+  learnedCm = -100;
 }
 
 void runPresence() {
   presence.update();
 
+  if (presence.knowsRoom() && fabs(presence.roomCm() - learnedCm) >= 5) {
+    learnedCm = presence.roomCm();
+    Serial.printf("  room      (usually %.0f cm)\n", learnedCm);
+  }
+
   if (presence.handWaved()) {
-    Serial.printf("  WAVE      (%.0f cm)\n", presence.distanceCm());
+    Serial.println("  WAVE");
   }
 
   bool standing = presence.isStandingInFront();

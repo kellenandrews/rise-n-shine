@@ -1,26 +1,36 @@
 // Presence: ultrasonic sensor. Tells a hand wave from a person standing there.
 //
-// The numbers below come from recordings made on 11/30:
-//   empty room        ~127 cm, plus stray readings around 96 cm
-//   person standing   44-49 cm, steady, with the odd reading that misses them
-//   hand wave          4-19 cm, often for only a single reading
+// It first learns the room: the distance that stays the same for 10 seconds
+// (a wall, the bed, a lamp on the nightstand). Then it watches for changes:
+//   hand wave   something much closer than usual that is gone again within 1 second
+//   standing    something closer than usual that stays for 3 seconds
+// The room is only learned while the alarm is idle, so a person standing
+// there during the alarm never becomes "the usual".
 
 #include <Arduino.h>
 #include <algorithm>
 #include "presence.h"
 #include "pins.h"
 
-// What counts as what
-const float WAVE_MAX_CM = 25;                  // closer than this is a hand
-const float STANDING_MAX_CM = 80;              // a person stands between 25 and 80 cm
-const unsigned long STANDING_HOLD_MS = 3000;   // how long they must stay to count
-const unsigned long WAVE_COOLDOWN_MS = 2000;   // one swipe counts as one wave
+// Learning the room
+const unsigned long LEARN_AFTER_MS = 10000;   // steady this long = the room
+const float STEADY_CM = 5;                    // readings this close count as the same
+
+// Hand wave
+const float HAND_FRACTION = 0.5;              // closer than half the room's distance
+const unsigned long WAVE_MAX_MS = 1000;       // and gone again within this long
+const unsigned long WAVE_COOLDOWN_MS = 2000;  // one swipe counts as one wave
+
+// Standing
+const float PERSON_FRACTION = 0.75;           // closer than three quarters of the room's distance
+const float PERSON_MIN_CM = 25;               // a body can't be closer; closer is a hand held up
+const unsigned long STANDING_HOLD_MS = 3000;  // how long they must stay to count
 
 // The sensor itself
-const unsigned long READING_GAP_MS = 60;       // about 16 readings a second
-const unsigned long ECHO_TIMEOUT_US = 12000;   // stop listening after ~2 m
-const float MICROSECONDS_PER_CM = 58.0;        // sound goes out and back
-const float NOTHING_THERE_CM = 999;            // reported when no echo comes back
+const unsigned long READING_GAP_MS = 60;      // about 16 readings a second
+const unsigned long ECHO_TIMEOUT_US = 12000;  // stop listening after ~2 m
+const float MICROSECONDS_PER_CM = 58.0;       // sound goes out and back
+const float FARTHEST_CM = ECHO_TIMEOUT_US / MICROSECONDS_PER_CM;   // reported when no echo comes back
 
 
 void Presence::begin() {
@@ -28,10 +38,13 @@ void Presence::begin() {
   pinMode(ECHO, INPUT);
   digitalWrite(TRIG, LOW);
 
-  latestCm = NOTHING_THERE_CM;
+  latestCm = FARTHEST_CM;
   for (int i = 0; i < RECENT_COUNT; i++) {
-    recentCm[i] = NOTHING_THERE_CM;
+    recentCm[i] = FARTHEST_CM;
   }
+  roomKnown = false;
+  steadyCm = FARTHEST_CM;
+  steadySince = millis();
 }
 
 void Presence::update() {
@@ -43,12 +56,26 @@ void Presence::update() {
   recentCm[nextSlot] = latestCm;
   nextSlot = (nextSlot + 1) % RECENT_COUNT;
 
+  learnRoom(now);
+  if (!roomKnown) return;
   checkForWave(now);
   checkForStanding(now);
 }
 
+void Presence::setLearning(bool learning) {
+  this->learning = learning;
+}
+
 float Presence::distanceCm() {
   return latestCm;
+}
+
+bool Presence::knowsRoom() {
+  return roomKnown;
+}
+
+float Presence::roomCm() {
+  return usualCm;
 }
 
 bool Presence::handWaved() {
@@ -62,15 +89,38 @@ bool Presence::isStandingInFront() {
 }
 
 
-// A wave is quick, often one reading, so it is judged on the latest reading alone.
-// That is safe because stray readings never come anywhere near this close.
-void Presence::checkForWave(unsigned long now) {
-  bool handIsClose = latestCm < WAVE_MAX_CM;
-  bool cooledDown = now - lastWaveAt >= WAVE_COOLDOWN_MS;
+// Whatever stays at the same distance for 10 seconds is the room.
+void Presence::learnRoom(unsigned long now) {
+  float typicalCm = medianOfRecent();
+  if (fabs(typicalCm - steadyCm) > STEADY_CM) {   // something moved: start timing again
+    steadyCm = typicalCm;
+    steadySince = now;
+    return;
+  }
+  if (learning && now - steadySince >= LEARN_AFTER_MS) {
+    usualCm = steadyCm;
+    roomKnown = true;
+  }
+}
 
-  if (handIsClose && cooledDown) {
-    waveWaiting = true;
-    lastWaveAt = now;
+// A wave comes and goes. Something that shows up and stays is not a wave,
+// so the wave only counts once the reading is back to the usual distance.
+void Presence::checkForWave(unsigned long now) {
+  bool handClose = latestCm < usualCm * HAND_FRACTION;
+  bool backToUsual = latestCm >= usualCm * PERSON_FRACTION;
+
+  if (handClose && !handInFront) {
+    handInFront = true;
+    handArrivedAt = now;
+  }
+  if (backToUsual && handInFront) {
+    handInFront = false;
+    bool quick = now - handArrivedAt <= WAVE_MAX_MS;
+    bool cooledDown = now - lastWaveAt >= WAVE_COOLDOWN_MS;
+    if (quick && cooledDown) {
+      waveWaiting = true;
+      lastWaveAt = now;
+    }
   }
 }
 
@@ -78,19 +128,18 @@ void Presence::checkForWave(unsigned long now) {
 // so one reading that misses the person does not restart the timer.
 void Presence::checkForStanding(unsigned long now) {
   float typicalCm = medianOfRecent();
-  bool inRange = typicalCm >= WAVE_MAX_CM && typicalCm < STANDING_MAX_CM;
+  bool inFront = typicalCm < usualCm * PERSON_FRACTION && typicalCm >= PERSON_MIN_CM;
 
-  if (!inRange) {
-    personInRange = false;
+  if (!inFront) {
+    personInFront = false;
     standing = false;
     return;
   }
-
-  if (!personInRange) {   // they just arrived: start the timer
-    personInRange = true;
-    inRangeSince = now;
+  if (!personInFront) {   // they just arrived: start the timer
+    personInFront = true;
+    personArrivedAt = now;
   }
-  standing = now - inRangeSince >= STANDING_HOLD_MS;
+  standing = now - personArrivedAt >= STANDING_HOLD_MS;
 }
 
 // Send a short ping and time how long the echo takes to come back.
@@ -100,7 +149,7 @@ float Presence::measureCm() {
   digitalWrite(TRIG, LOW);
 
   unsigned long echoMicroseconds = pulseIn(ECHO, HIGH, ECHO_TIMEOUT_US);
-  if (echoMicroseconds == 0) return NOTHING_THERE_CM;
+  if (echoMicroseconds == 0) return FARTHEST_CM;
   return echoMicroseconds / MICROSECONDS_PER_CM;
 }
 

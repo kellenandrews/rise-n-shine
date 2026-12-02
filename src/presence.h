@@ -1,32 +1,47 @@
 // Presence: ultrasonic sensor. Tells a hand wave from a person standing there.
-//   Wave a hand close to the sensor   -> handWaved()          (snooze)
-//   Stand in front of it for 3 seconds -> isStandingInFront() (alarm off)
+//   A hand passes in front and is gone again   -> handWaved()          (snooze)
+//   Someone stays in front for 3 seconds        -> isStandingInFront() (alarm off)
+// Everything is judged against the room's usual distance, which it learns on its own.
 #pragma once
 
 class Presence {
 public:
   void begin();
-  void update();              // call every loop; takes a reading about 16 times a second
-  float distanceCm();         // latest distance, in centimeters
-  bool handWaved();           // true once each time a hand passes close
-  bool isStandingInFront();   // true while someone has stayed in range for 3 seconds
+  void update();                       // call every loop; takes a reading about 16 times a second
+  void setLearning(bool learning);     // learn the room only while this is true (the alarm is idle)
+
+  float distanceCm();                  // latest distance, in centimeters
+  bool knowsRoom();                    // false until the room has been steady for a while
+  float roomCm();                      // the room's usual distance
+
+  bool handWaved();                    // true once each time a hand passes
+  bool isStandingInFront();            // true while someone has stayed in front for 3 seconds
 
 private:
   static const int RECENT_COUNT = 5;   // how many readings the median looks at
   float recentCm[RECENT_COUNT];
   int nextSlot = 0;
   float latestCm = 0;
-
   unsigned long lastReadingAt = 0;
+
+  bool learning = true;
+  bool roomKnown = false;
+  float usualCm = 0;
+  float steadyCm = 0;
+  unsigned long steadySince = 0;
+
+  bool handInFront = false;
+  unsigned long handArrivedAt = 0;
   unsigned long lastWaveAt = 0;
   bool waveWaiting = false;            // a wave happened and nobody has asked yet
 
-  bool personInRange = false;
-  unsigned long inRangeSince = 0;
+  bool personInFront = false;
+  unsigned long personArrivedAt = 0;
   bool standing = false;
 
   float measureCm();
   float medianOfRecent();
+  void learnRoom(unsigned long now);
   void checkForWave(unsigned long now);
   void checkForStanding(unsigned long now);
 };
