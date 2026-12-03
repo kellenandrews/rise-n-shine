@@ -6,7 +6,7 @@ This is everything the clock shows and plays, except the alarm sound itself (tha
 
 | Part | Hardware | What it does | How you control it |
 |---|---|---|---|
-| Light | NeoPixel ring (16 LEDs) | Sunrise fade from deep red to orange to warm white while an alarm is in its sunrise window, ringing or snoozed. Dim amber night light otherwise, if switched on. | Touch pad: night light on/off |
+| Light | NeoPixel ring (16 LEDs) | Sunrise fade from deep red to orange to warm white while an alarm is in its sunrise window, ringing or snoozed. Dim amber night light the rest of the time: on at startup, tap the touch pad to switch it off or on. After a sunrise it stays off for the day until tapped. | Touch pad: night light on/off |
 | Sound | DFPlayer Mini + speaker | Loops white noise, rain or ocean all night, fading in and out gently. | B1 button: Off → White noise → Rain → Ocean → Off. Knob: volume |
 | Screen | OLED 128×64 | Big clock in the middle, next alarm and temperature/humidity on top, short messages on the bottom ("Snoozed until 7:39 AM", "Rain 30%", "Night light on"). | Updates on its own |
 
@@ -78,7 +78,7 @@ Before trying the full clock, run the parts test (`pio run -e parts -t upload`, 
 - **Touch pad sensitivity**: `TOUCH_THRESHOLD = 40` in `controls.cpp`. This is the usual ESP32 value, but every pad is different. If taps are missed or happen by themselves, print `touchRead(T0)` with and without a finger and pick a number in between.
 - **What the controls do**: the button cycling sleep sounds, the knob setting their volume, and the touch pad toggling the night light are my choices. They are easy to swap in `RiseNShine.ino`.
 - **Sleep sound defaults**: start at 30% volume until the knob is turned, and play all night (`SleepSounds::TIMER_MINUTES = 0`). Set the timer to, say, 60 to fade out after an hour.
-- **The screen's temperature** comes from the newest `sleepLog` reading. Nothing records readings yet (the `Climate` sensor isn't written), so the top-right stays blank until it is.
+- **Temperature and humidity**: `climate.cpp` reads the AM2320 every 10 seconds for the screen, and saves one reading to the overnight log every 10 minutes (that's what the web page shows). If a teammate already wrote `climate.cpp`, keep theirs and drop mine.
 - **Screen dimming**: `screen.setDim()` works, but nothing calls it yet because the light sensor (`Room`) isn't written.
 
 ## For the alarm sound

@@ -26,6 +26,7 @@ Alarms alarms;
 Climate climate;
 Storage storage;
 SleepLog sleepLog;
+Climate climate;
 Presence presence;
 Web web;
 
@@ -37,7 +38,7 @@ Screen screen;
 Controls controls;
 
 AlarmState lastReportedState = AlarmState::Idle;
-bool nightLightOn = false;
+bool nightLightOn = true;   // on at startup; tap the touch pad to switch it off or back on
 
 void updateScreen(bool clockSet, ClockTime now);
 
@@ -85,6 +86,8 @@ void setup() {
   storage.begin();
   storage.loadAlarms(alarms);
   sleepLog.begin();
+  startupStep("Temperature sensor");
+  if (!climate.begin()) Serial.println("Climate: no answer from the AM2320 (check SDA 21 / SCL 22)");
   for (int i = 0; i < alarms.count(); i++) printAlarm("Alarm loaded", alarms.settings(i));
   startupStep("Distance sensor");
   presence.begin();
@@ -219,6 +222,23 @@ void updateSleepSounds() {
   }
 }
 
+// Temperature and humidity: a fresh reading every 10 seconds for the screen,
+// and one saved to the overnight log every 10 minutes (the web page shows the newest).
+void updateClimate(bool clockSet, ClockTime now) {
+  static unsigned long lastReadAt = 0;
+  static unsigned long lastLoggedAt = 0;
+  static bool loggedOnce = false;
+  if (lastReadAt != 0 && millis() - lastReadAt < 10000) return;   // the AM2320 needs at least 2 s between reads
+  lastReadAt = millis();
+  if (!climate.read()) return;
+
+  if (clockSet && (!loggedOnce || millis() - lastLoggedAt >= 10UL * 60 * 1000)) {
+    sleepLog.record({now, climate.temperatureF(), climate.humidity()});
+    lastLoggedAt = millis();
+    loggedOnce = true;
+  }
+}
+
 // The ring: sunrise while an alarm is going, otherwise the night light or nothing.
 void updateLight() {
   AlarmState state = alarms.state();
@@ -241,10 +261,7 @@ void updateScreen(bool clockSet, ClockTime now) {
     screen.showNoClock();
   }
 
-  if (sleepLog.count() > 0) {
-    ClimateReading newest = sleepLog.get(sleepLog.count() - 1);
-    screen.showClimate(newest.temperatureF, newest.humidity);
-  }
+  if (!isnan(climate.temperatureF())) screen.showClimate(climate.temperatureF(), climate.humidity());
   screen.update();
 }
 
@@ -276,6 +293,7 @@ void loop() {
     announceAlarmChanges(now);
   }
 
+  updateClimate(clockSet, now);
   updateLight();
   updateScreen(clockSet, now);
 }
