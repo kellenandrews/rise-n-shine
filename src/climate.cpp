@@ -1,4 +1,3 @@
-<<<<<<< ours
 // Climate: AM2320 temperature and humidity sensor.
 //
 // The AM2320 needs 2 seconds between readings, or it hands back the old
@@ -46,28 +45,6 @@ bool Climate::read() {
 
   lastTemperatureF = fahrenheit;
   lastHumidity = percent;
-=======
-#include <Arduino.h>
-#include <Adafruit_AM2320.h>
-#include "climate.h"
-
-// The AM2320 on I2C 0x5C (SDA 21 / SCL 22, shared with the OLED).
-static Adafruit_AM2320 sensor;
-static float lastTemperatureF = NAN;
-static float lastHumidity = NAN;
-
-bool Climate::begin() {
-  if (!sensor.begin()) return false;
-  return read();
-}
-
-bool Climate::read() {
-  float c = sensor.readTemperature();
-  float h = sensor.readHumidity();
-  if (isnan(c) || isnan(h)) return false;   // keep the last good reading
-  lastTemperatureF = c * 9 / 5 + 32;
-  lastHumidity = h;
->>>>>>> theirs
   return true;
 }
 

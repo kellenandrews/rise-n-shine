@@ -26,7 +26,6 @@ Alarms alarms;
 Climate climate;
 Storage storage;
 SleepLog sleepLog;
-Climate climate;
 Presence presence;
 Web web;
 
