@@ -1,5 +1,7 @@
 # Rise N Shine
 
+**Project website:** https://giant-weta-224ylt.my.canva.site/risenshine
+
 A sunrise alarm clock for CICS 256 (ESP32). The light brightens before the alarm, a wave snoozes it, and standing in front of it turns it off.
 
 Team: Eric Bragg, Kellen Andrews, Kate Baranova
