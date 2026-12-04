@@ -11,7 +11,6 @@ const int PLAYER_MAX_VOLUME = 30;   // the DFPlayer's volume goes 0 to 30
 
 // The buzzer's alarm pattern: four quick beeps, then a pause, over and over.
 //   beep . beep . beep . beep . . . . . . .
-const int BUZZER_CHANNEL = 0;
 const int BEEP_HZ = 2000;
 const unsigned long BEEP_MS = 100;            // each beep, and each gap between beeps
 const int BEEPS_PER_ROUND = 4;
@@ -21,8 +20,7 @@ const unsigned long ROUND_MS = BEEPING_MS + PAUSE_MS;
 
 
 bool Sound::begin() {
-  ledcSetup(BUZZER_CHANNEL, BEEP_HZ, 8);
-  ledcAttachPin(BUZZER, BUZZER_CHANNEL);
+  ledcAttach(BUZZER, BEEP_HZ, 8);   // ESP32 core 3.x and later: by pin, no channel numbers
   setBuzzer(false);
 
   playerSerial.begin(PLAYER_BAUD, SERIAL_8N1, DFPLAYER_RX, DFPLAYER_TX);
@@ -32,6 +30,18 @@ bool Sound::begin() {
 }
 
 void Sound::update() {
+  // Volume fade: work out where it should be now. sendVolume() only talks to the DFPlayer when the level changes.
+  if (fadeMs > 0) {
+    unsigned long elapsed = millis() - fadeStart;
+    if (elapsed >= fadeMs) {
+      volumePercent = fadeTarget;
+      fadeMs = 0;
+    } else {
+      volumePercent = fadeFrom + (long)(fadeTarget - fadeFrom) * (long)elapsed / (long)fadeMs;
+    }
+    sendVolume();
+  }
+
   if (!playing) return;
 
   if (usingBuzzer()) {
@@ -86,8 +96,28 @@ void Sound::stop() {
 
 
 void Sound::setVolume(int percent) {
+  fadeMs = 0;
   volumePercent = constrain(percent, 0, 100);
-  if (playerReady) player.volume(volumePercent * PLAYER_MAX_VOLUME / 100);
+  sendVolume();
+}
+
+void Sound::fadeTo(int percent, unsigned long ms) {
+  if (ms == 0) { setVolume(percent); return; }
+  fadeFrom = volumePercent;
+  fadeTarget = constrain(percent, 0, 100);
+  fadeStart = millis();
+  fadeMs = ms;
+}
+
+int Sound::volume() {
+  return volumePercent;
+}
+
+void Sound::sendVolume() {
+  int level = volumePercent * PLAYER_MAX_VOLUME / 100;
+  if (!playerReady || level == sentLevel) return;
+  player.volume(level);
+  sentLevel = level;
 }
 
 bool Sound::isPlaying() {
@@ -137,6 +167,6 @@ void Sound::setBuzzer(bool on) {
   if (on == buzzerIsOn) return;   // only touch the hardware when something changes
   buzzerIsOn = on;
 
-  if (on) ledcWriteTone(BUZZER_CHANNEL, BEEP_HZ);
-  else ledcWrite(BUZZER_CHANNEL, 0);
+  if (on) ledcWriteTone(BUZZER, BEEP_HZ);
+  else ledcWrite(BUZZER, 0);
 }
