@@ -1,52 +1,94 @@
-// Sound: DFPlayer Mini and speaker.
+// Sound: DFPlayer Mini and speaker, with the board's buzzer as a backup.
 //
-// SD card layout (FAT32): a folder named "mp3" with files named by track number.
-//   /mp3/0001.mp3   alarm
-//   /mp3/0002.mp3   white noise
-//   /mp3/0003.mp3   rain
-//   /mp3/0004.mp3   ocean
-// The DFPlayer finds files in the mp3 folder by name, so the order you copy them in doesn't matter.
-//
-// Anyone can use it: the sleep sounds (sleepsounds.h) and the alarm both call loop() and fadeTo().
-// Only one track plays at a time, so whoever calls loop() last takes over the speaker.
+// If the DFPlayer doesn't answer or has no SD card, alarm sounds become the
+// buzzer's beep-beep-beep-beep, so the alarm can always be heard.
+// Sleep sounds need the SD card; without it they don't play.
 #pragma once
 
-// Track numbers match the files in the SD card's mp3 folder (0001.mp3, ...).
+// Track numbers match the files in the SD card's mp3 folder (mp3/0001.mp3, ...).
+// Alarm sounds are 1 to 9, sleep sounds are 11 and up.
 enum Track {
-  TRACK_ALARM = 1,
-  TRACK_WHITE_NOISE = 2,
-  TRACK_RAIN = 3,
-  TRACK_OCEAN = 4,
+  TRACK_NONE = 0,
+
+  TRACK_MORNING_JOY = 1,
+  TRACK_SOFT_PLUCKS = 2,
+  TRACK_LOFI = 3,
+  TRACK_DREAMCORE = 4,
+  TRACK_CHIME = 5,
+
+  TRACK_WHITE_NOISE = 11,
+  TRACK_BROWN_NOISE = 12,
+  TRACK_RAIN = 13,
+  TRACK_OCEAN = 14,
+  TRACK_PINK_NOISE = 15,
+  TRACK_FAN = 16,
+  TRACK_THUNDERSTORM = 17,
+  TRACK_CRICKETS = 18,
 };
+
+const Track FIRST_ALARM_TRACK = TRACK_MORNING_JOY;
+const Track LAST_ALARM_TRACK = TRACK_CHIME;
+const Track FIRST_SLEEP_TRACK = TRACK_WHITE_NOISE;
+const Track LAST_SLEEP_TRACK = TRACK_CRICKETS;
+
+inline bool isAlarmTrack(int track) { return track >= FIRST_ALARM_TRACK && track <= LAST_ALARM_TRACK; }
+inline bool isSleepTrack(int track) { return track >= FIRST_SLEEP_TRACK && track <= LAST_SLEEP_TRACK; }
+
+inline const char* trackName(Track track) {
+  switch (track) {
+    case TRACK_MORNING_JOY:  return "Morning Joy";
+    case TRACK_SOFT_PLUCKS:  return "Soft Plucks";
+    case TRACK_LOFI:         return "Lo-fi";
+    case TRACK_DREAMCORE:    return "Dreamcore";
+    case TRACK_CHIME:        return "Chime";
+    case TRACK_WHITE_NOISE:  return "White noise";
+    case TRACK_BROWN_NOISE:  return "Brown noise";
+    case TRACK_RAIN:         return "Rain";
+    case TRACK_OCEAN:        return "Ocean";
+    case TRACK_PINK_NOISE:   return "Pink noise";
+    case TRACK_FAN:          return "Fan";
+    case TRACK_THUNDERSTORM: return "Thunderstorm";
+    case TRACK_CRICKETS:     return "Crickets";
+    default:                 return "None";
+  }
+}
 
 class Sound {
 public:
-  bool begin();                  // false if the player or SD card is missing
-  void update();                 // call every loop; restarts looping tracks, steps fades
+  bool begin();                  // true with the DFPlayer and an SD card; false means the buzzer stands in
+  void update();                 // call every loop; keeps the buzzer beeping and notices when a track ends
+
   void play(Track track);        // play once
   void loop(Track track);        // repeat until stop()
   void stop();
-  void setVolume(int percent);   // 0 to 100, right away
+
+  void setVolume(int percent);   // 0 to 100, right away (also cancels a fade)
   void fadeTo(int percent, unsigned long ms);   // slide the volume there over ms milliseconds
   int volume();                  // current volume, 0 to 100
   bool isPlaying();
-  Track track();                 // what is playing (meaningless when isPlaying() is false)
-  bool hasPlayer();              // true when the DFPlayer and SD card answered at startup
+  Track playingTrack();          // what is playing now, or TRACK_NONE
+  bool usingBuzzer();            // true when there is no DFPlayer or no SD card
 
 private:
-  bool ready = false;            // DFPlayer answered and has files
+  bool playerReady = false;
   bool playing = false;
-  bool looping = false;
-  Track current = TRACK_ALARM;
-  unsigned long startedAt = 0;   // millis() when the current track started
-
-  int volumeNow = 50;            // percent
-  int fadeFrom = 50;
-  int fadeTarget = 50;
-  unsigned long fadeStart = 0;
-  unsigned long fadeMs = 0;
+  Track currentTrack = TRACK_NONE;
+  bool repeating = false;
+  int volumePercent = 60;
   int sentLevel = -1;            // last 0 to 30 level sent to the DFPlayer
 
-  void startTrack(Track track);
+  // Fades
+  int fadeFrom = 60;
+  int fadeTarget = 60;
+  unsigned long fadeStart = 0;
+  unsigned long fadeMs = 0;
+
+  unsigned long beepingSince = 0;
+  bool buzzerIsOn = false;
+
+  bool canPlay(Track track);
+  void startBuzzer();
+  void updateBuzzer();
+  void setBuzzer(bool on);
   void sendVolume();
 };

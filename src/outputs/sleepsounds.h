@@ -1,10 +1,10 @@
 // Sleep sounds: white noise, rain or ocean, looping all night.
 //
-//   B1 button   Off -> White noise -> Rain -> Ocean -> Off
+//   B1 button   Off -> each sleep sound in sound.h in turn (white noise ... crickets) -> Off
 //   Knob        volume, while a sleep sound is playing
 //
-// If the alarm starts its own track (sound.loop(TRACK_ALARM)), the sleep sound notices
-// it has been replaced and switches itself off.
+// If something else changes the track (the alarm, or the web page), the sleep sound notices
+// it has been replaced and lets go.
 #pragma once
 
 #include "controls.h"
@@ -16,13 +16,13 @@ public:
   void update(Controls& controls);   // call every loop
 
   void start(Track track);   // fades in
-  void next();               // what B1 does: off -> white noise -> rain -> ocean -> off
+  void next();               // what B1 does: off -> each sleep sound in turn -> off
   void stop();               // fades out, then stops
   bool isOn();
   Track track();
   int volumePercent();
 
-  void setAllowed(bool allowed);   // false while the alarm is ringing, so B1 can't drown it out
+  void setAllowed(bool allowed);   // false while an alarm is going, so B1 can't drown it out
 
   // Settings
   static const unsigned long FADE_IN_MS = 3000;

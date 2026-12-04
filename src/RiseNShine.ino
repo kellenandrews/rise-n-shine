@@ -69,8 +69,6 @@ void setup() {
 
   pinMode(BUTTON, INPUT_PULLUP);
   pinMode(LED, OUTPUT);
-  pinMode(BUZZER, OUTPUT);
-  ledcAttach(BUZZER, 5000, 8);   // ESP32 core 3.x and later: set up by pin. Play with ledcWriteTone(BUZZER, hz).
 
   screen.begin();             // shows "Rise N Shine" while the rest starts up
   startupStep("Light");
@@ -78,26 +76,49 @@ void setup() {
   startupStep("Controls");
   controls.begin();
   startupStep("Sound");
-  sound.begin();              // takes about 2 seconds while the DFPlayer resets
+  bool playerReady = sound.begin();   // takes about 2 seconds while the DFPlayer resets; also sets up the buzzer
+  Serial.println(playerReady ? "Sound: DFPlayer and SD card ready" : "Sound: no DFPlayer or SD card, using the buzzer");
   sleepSounds.begin(sound);
 
   startupStep("Saved alarms");
   storage.begin();
   storage.loadAlarms(alarms);
   sleepLog.begin();
-  startupStep("Temperature sensor");
-  if (!climate.begin()) Serial.println("Climate: no answer from the AM2320 (check SDA 21 / SCL 22)");
   for (int i = 0; i < alarms.count(); i++) printAlarm("Alarm loaded", alarms.settings(i));
   startupStep("Distance sensor");
   presence.begin();
+  startupStep("Temperature sensor");
   if (!climate.begin()) Serial.println("AM2320 did not answer: check SDA 21 / SCL 22");
   startupStep("WiFi");
-  web.begin(alarms, sleepLog, storage, timeKeeper);
+  web.begin(alarms, sleepLog, sound, storage, timeKeeper);
   timeKeeper.begin();
 
   Serial.println("Startup: done");
   if (!web.isConnected()) screen.showMessage("WiFi: Rise N Shine", 10000);
   updateScreen(false, ClockTime{0, 0});   // swap the splash for the clock screen right away
+}
+
+// A sleep sound plays until a sunrise starts. The alarm sound plays while an alarm rings.
+void playTheRightSound() {
+  Track playing = sound.playingTrack();
+
+  bool alarmIsGoing = alarms.state() != AlarmState::Idle;
+  if (isSleepTrack(playing) && alarmIsGoing) {
+    sound.stop();
+    playing = TRACK_NONE;
+    Serial.println("Sleep sound stopped for the alarm");
+  }
+
+  bool ringing = alarms.isRinging();
+  if (ringing && !isAlarmTrack(playing)) {
+    AlarmSettings ringingAlarm = alarms.activeSettings();
+    Track alarmSound = isAlarmTrack(ringingAlarm.sound) ? ringingAlarm.sound : TRACK_MORNING_JOY;
+    sound.setVolume(ringingAlarm.volumePercent);
+    sound.loop(alarmSound);
+  }
+  if (!ringing && isAlarmTrack(playing)) {
+    sound.stop();
+  }
 }
 
 void announceRoomChanges() {
@@ -199,7 +220,7 @@ void handleNightLightPad() {
 
 // B1 and the knob: sleep sounds. Tell the screen when the sound or volume changes.
 void updateSleepSounds() {
-  sleepSounds.setAllowed(alarms.state() != AlarmState::Ringing);
+  sleepSounds.setAllowed(alarms.state() == AlarmState::Idle);   // matches playTheRightSound()
   bool wasOn = sleepSounds.isOn();
   Track wasTrack = sleepSounds.track();
   int wasVolume = sleepSounds.volumePercent();
@@ -213,29 +234,20 @@ void updateSleepSounds() {
     } else if (!sleepSounds.isOn()) {
       snprintf(message, sizeof(message), "Sleep sound off");
     } else {
-      const char* name = sleepSounds.track() == TRACK_RAIN  ? "Rain"
-                       : sleepSounds.track() == TRACK_OCEAN ? "Ocean" : "White noise";
+      const char* name = trackName(sleepSounds.track());
       snprintf(message, sizeof(message), "%s  %d%%", name, sleepSounds.volumePercent());
     }
     screen.showMessage(message, 3000);
   }
 }
 
-// Temperature and humidity: a fresh reading every 10 seconds for the screen,
-// and one saved to the overnight log every 10 minutes (the web page shows the newest).
-void updateClimate(bool clockSet, ClockTime now) {
+// A fresh temperature/humidity reading every 10 seconds for the screen.
+// (logClimate() above saves one to the overnight log every 10 minutes.)
+void updateClimate() {
   static unsigned long lastReadAt = 0;
-  static unsigned long lastLoggedAt = 0;
-  static bool loggedOnce = false;
-  if (lastReadAt != 0 && millis() - lastReadAt < 10000) return;   // the AM2320 needs at least 2 s between reads
+  if (lastReadAt != 0 && millis() - lastReadAt < 10000) return;
   lastReadAt = millis();
-  if (!climate.read()) return;
-
-  if (clockSet && (!loggedOnce || millis() - lastLoggedAt >= 10UL * 60 * 1000)) {
-    sleepLog.record({now, climate.temperatureF(), climate.humidity()});
-    lastLoggedAt = millis();
-    loggedOnce = true;
-  }
+  climate.read();
 }
 
 // The ring: sunrise while an alarm is going, otherwise the night light or nothing.
@@ -272,9 +284,10 @@ void loop() {
   presence.update();
   announceRoomChanges();
 
-  bool waved = presence.handWaved();
-  bool stood = presence.isStandingInFront();
+  bool waved = presence.handWaved();         // read every loop so nothing old is left waiting
+  bool stood = presence.stoodInFront();
   if (waved) Serial.println("Hand wave seen");
+  if (stood) Serial.println("Someone stood in front");
 
   handleNightLightPad();
   updateSleepSounds();
@@ -288,11 +301,12 @@ void loop() {
     alarms.update(now);
     if (waved) alarms.snooze();
     if (stood) alarms.stop();
+    playTheRightSound();
 
     announceAlarmChanges(now);
   }
 
-  updateClimate(clockSet, now);
+  updateClimate();
   updateLight();
   updateScreen(clockSet, now);
 }

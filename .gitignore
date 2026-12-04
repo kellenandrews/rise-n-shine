@@ -4,5 +4,5 @@
 .vscode/launch.json
 .vscode/ipch
 .DS_Store
-src/secrets.h
+src/web/secrets.h
 .vscode/

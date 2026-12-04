@@ -6,7 +6,7 @@
 
 // The usual setup: 7:30 alarm, 30-minute sunrise, 9-minute snooze.
 AlarmSettings alarmAt(int hour, int minute) {
-  return {{hour, minute}, true, 30, 9, TRACK_ALARM, 60};
+  return {{hour, minute}, true, 30, 9, TRACK_MORNING_JOY, 60};
 }
 
 // The real loop calls update() many times every minute, so do the same here.

@@ -111,12 +111,23 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
     </div>
   </section>
 
-  <div class="group" id="setClockGroup" hidden>
-    <button class="row link" id="setClock">Set clock from this phone</button>
-  </div>
-
   <div class="group" id="alarmList">
     <div class="row empty"><span class="skeleton">No Alarms</span></div>
+  </div>
+
+  <h2>Sleep sound</h2>
+  <div class="group">
+    <label class="row">Sound
+      <select id="sleepTrack">
+        <option value="11">White noise</option><option value="12">Brown noise</option>
+        <option value="13">Rain</option><option value="14">Ocean</option>
+        <option value="15">Pink noise</option><option value="16">Fan</option>
+        <option value="17">Thunderstorm</option><option value="18">Crickets</option>
+      </select>
+    </label>
+    <label class="row">Volume <input type="range" id="sleepVolume" min="0" max="100" value="30"></label>
+    <button class="row link" id="sleepToggle">Play</button>
+    <div class="row empty" id="sleepNeedsCard" hidden>Needs the SD card</div>
   </div>
 
   <h2>Bedroom</h2>
@@ -164,8 +175,8 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
       </label>
       <label class="row">Sound
         <select id="sound">
-          <option value="1">Alarm</option><option value="2">White noise</option>
-          <option value="3">Rain</option><option value="4">Ocean</option>
+          <option value="1">Morning Joy</option><option value="2">Soft Plucks</option>
+          <option value="3">Lo-fi</option><option value="4">Dreamcore</option><option value="5">Chime</option>
         </select>
       </label>
       <label class="row">Volume <input type="range" id="volume" min="0" max="100"></label>
@@ -248,6 +259,7 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
   }
 
   async function saveAlarm(id, settings) {
+    await setClockIfNeeded();
     alarms = await request("/api/alarms", alarmFields(id, settings));
     showAlarms();
     loadStatus();
@@ -327,17 +339,46 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
     byId("humidity").textContent = status.hasClimate ? status.humidity.toFixed(0) + "%" : "--";
   }
 
-  async function loadStatus() {
+  // The clock has no time until it gets it from WiFi or a phone, so give it this phone's time.
+  async function setClockIfNeeded() {
+    if (status && status.timeSet) return;
+    await request("/api/time", { seconds: Math.floor(Date.now() / 1000) });
     status = await request("/api/status");
-    byId("now").textContent = status.timeSet ? formatTime(status.hour, status.minute) : "";
-    byId("setClockGroup").hidden = status.timeSet;
-    showRinging();
-    showBedroom();
   }
 
-  async function setClockFromPhone() {
-    await request("/api/time", { seconds: Math.floor(Date.now() / 1000) });
-    loadStatus();
+  // ---------- sleep sound ----------
+
+  function showSleepSound() {
+    const playing = status.sleepTrack > 0;
+    byId("sleepToggle").textContent = playing ? "Stop" : "Play";
+    byId("sleepToggle").hidden = !status.sleepSoundsWork;
+    byId("sleepNeedsCard").hidden = status.sleepSoundsWork;
+    if (playing && document.activeElement !== byId("sleepTrack")) byId("sleepTrack").value = status.sleepTrack;
+  }
+
+  async function playSleepSound() {
+    status = await request("/api/sleep", { track: byId("sleepTrack").value, volume: byId("sleepVolume").value });
+    showSleepSound();
+  }
+
+  async function toggleSleepSound() {
+    if (status.sleepTrack > 0) status = await request("/api/sleep/stop", {});
+    else return playSleepSound();
+    showSleepSound();
+  }
+
+  // Changing the sound or volume while one is playing switches to it right away.
+  function changeSleepSound() {
+    if (status && status.sleepTrack > 0) playSleepSound();
+  }
+
+  async function loadStatus() {
+    status = await request("/api/status");
+    await setClockIfNeeded();
+    byId("now").textContent = status.timeSet ? formatTime(status.hour, status.minute) : "";
+    showRinging();
+    showSleepSound();
+    showBedroom();
   }
 
   async function press(url) {
@@ -379,9 +420,11 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
   byId("cancel").addEventListener("click", closeSheet);
   byId("sheet").addEventListener("click", (event) => { if (event.target === byId("sheet")) closeSheet(); });
   byId("alarmForm").addEventListener("submit", saveSheet);
+  byId("sleepToggle").addEventListener("click", toggleSleepSound);
+  byId("sleepTrack").addEventListener("change", changeSleepSound);
+  byId("sleepVolume").addEventListener("change", changeSleepSound);
   byId("snooze").addEventListener("click", () => press("/api/snooze"));
   byId("stop").addEventListener("click", () => press("/api/stop"));
-  byId("setClock").addEventListener("click", setClockFromPhone);
 
   loadAlarms().then(loadStatus);
   loadLog();

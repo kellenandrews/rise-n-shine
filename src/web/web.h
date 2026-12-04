@@ -8,6 +8,8 @@
 //   POST /api/alarms/delete  delete an alarm (field "id")
 //   GET  /api/log     overnight readings
 //   POST /api/time    set the clock from the phone's time
+//   POST /api/sleep          play a sleep sound all night (fields "track", "volume")
+//   POST /api/sleep/stop     stop the sleep sound
 //   POST /api/snooze  snooze the ringing alarm
 //   POST /api/stop    stop the alarm that is going
 #pragma once
@@ -15,6 +17,7 @@
 #include <WebServer.h>
 #include "alarms.h"
 #include "sleeplog.h"
+#include "sound.h"
 #include "storage.h"
 #include "timekeeper.h"
 
@@ -23,7 +26,7 @@ void printAlarm(const char* label, AlarmSettings settings);
 
 class Web {
 public:
-  bool begin(Alarms& alarms, SleepLog& log, Storage& storage, TimeKeeper& timeKeeper);
+  bool begin(Alarms& alarms, SleepLog& log, Sound& sound, Storage& storage, TimeKeeper& timeKeeper);
   void update();        // call every loop; answers requests
   bool isConnected();   // true when on home WiFi, false when running its own network
 
@@ -31,10 +34,12 @@ private:
   WebServer server{80};
   Alarms* alarms = nullptr;
   SleepLog* log = nullptr;
+  Sound* sound = nullptr;
   Storage* storage = nullptr;
   TimeKeeper* timeKeeper = nullptr;
 
   bool joinHomeWifi();
+  void printNetworksInRange();
   void startOwnWifi();
   void addRoutes();
 
@@ -44,6 +49,8 @@ private:
   void deleteAlarm();
   void sendLog();
   void setTimeFromPhone();
+  void startSleepSound();
+  void stopSleepSound();
   void snoozeFromPhone();
   void stopFromPhone();
 };

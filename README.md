@@ -1,16 +1,34 @@
 # Rise N Shine
 
-CICS 256 final project (ESP32, PlatformIO). A sunrise alarm clock that wakes you with gradually brightening light and gentle sound, and only turns off once you get up and stand in front of it.
+A sunrise alarm clock for CICS 256 (ESP32). The light brightens before the alarm, a wave snoozes it, and standing in front of it turns it off.
 
 Team: Eric Bragg, Kellen Andrews, Kate Baranova
 
-- `src/` — the project sketch. `pins.h` is the pin map from the labs.
-- `labs/` — the lab projects, unchanged, for reference. Each one still builds on its own.
-- `labs/processing/` — the Processing sketches from the serial labs.
+## Use
+
+1. Turn on your phone hotspot. The clock joins it and prints the page address.
+   No hotspot? Join the **Rise N Shine** WiFi and go to `192.168.4.1`.
+2. Set alarms and sleep sounds on the page.
+3. Wave to snooze. Block the sensor for 3 seconds to stop.
+
+## Setup
+
+- WiFi: copy `src/web/secrets.example.h` to `src/web/secrets.h` and add your hotspot name and password.
+- Sounds: put MP3s on a micro SD card in an `mp3` folder. Alarms are `0001`–`0005`, sleep sounds `0011`–`0018` (see `src/outputs/sound.h`). No card means the alarm beeps on the buzzer.
+- Pins: all in `src/pins.h`.
 
 ## Build
 
-Open the folder in VS Code with the PlatformIO extension, or:
+    pio run -t upload          # flash the clock
+    pio device monitor         # see what it's doing
+    pio run -e parts -t upload # test each sensor on its own
+    pio test -e native         # laptop tests
 
-    pio run -t upload
-    pio device monitor
+## Code
+
+Each part is its own class in `src/`, grouped into `brain/`, `memory/`, `web/`, `sensors/` and `outputs/`. `RiseNShine.ino` connects them.
+
+- Done: Alarm, Alarms, TimeKeeper, Storage, SleepLog, Web, Presence, Sound
+- To do: Light, Screen, Climate, Room, Controls
+
+Outputs read `alarms.state()` and `alarms.sunriseProgress()` (0 to 1) in `loop()`.

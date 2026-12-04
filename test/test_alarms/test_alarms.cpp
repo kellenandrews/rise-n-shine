@@ -6,7 +6,7 @@
 
 // 30-minute sunrise, 9-minute snooze.
 AlarmSettings alarmAt(int hour, int minute) {
-  return {{hour, minute}, true, 30, 9, TRACK_ALARM, 60};
+  return {{hour, minute}, true, 30, 9, TRACK_MORNING_JOY, 60};
 }
 
 void assertState(AlarmState expected, Alarms& alarms) {

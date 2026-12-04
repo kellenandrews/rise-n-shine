@@ -4,7 +4,7 @@
 #include "alarm.h"
 
 void test_alarm_settings_hold_a_time() {
-  AlarmSettings settings = {{7, 30}, true, 30, 9, TRACK_ALARM, 60};
+  AlarmSettings settings = {{7, 30}, true, 30, 9, TRACK_MORNING_JOY, 60};
 
   TEST_ASSERT_EQUAL(7, settings.time.hour);
   TEST_ASSERT_EQUAL(30, settings.time.minute);

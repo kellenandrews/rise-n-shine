@@ -1,15 +1,6 @@
 #include <Arduino.h>
 #include "sleepsounds.h"
 
-static const char* trackName(Track track) {
-  switch (track) {
-    case TRACK_WHITE_NOISE: return "White noise";
-    case TRACK_RAIN:        return "Rain";
-    case TRACK_OCEAN:       return "Ocean";
-    default:                return "Alarm";
-  }
-}
-
 void SleepSounds::begin(Sound& sound) {
   this->sound = &sound;
 }
@@ -25,7 +16,7 @@ void SleepSounds::update(Controls& controls) {
   if (!on) return;
 
   // Someone else (the alarm) took over the speaker: we're done.
-  if (!stopping && (!sound->isPlaying() || sound->track() != current)) {
+  if (!stopping && (!sound->isPlaying() || sound->playingTrack() != current)) {
     on = false;
     Serial.println("Sleep sound: replaced by another sound");
     return;
@@ -51,7 +42,7 @@ void SleepSounds::update(Controls& controls) {
 
 void SleepSounds::start(Track track) {
   if (!sound || !allowed) return;
-  if (!sound->hasPlayer()) {
+  if (sound->usingBuzzer()) {
     Serial.println("Sleep sound: no DFPlayer or SD card");
     return;
   }
@@ -66,12 +57,9 @@ void SleepSounds::start(Track track) {
 }
 
 void SleepSounds::next() {
-  if (!on || stopping) { start(TRACK_WHITE_NOISE); return; }
-  switch (current) {
-    case TRACK_WHITE_NOISE: start(TRACK_RAIN); break;
-    case TRACK_RAIN:        start(TRACK_OCEAN); break;
-    default:                stop(); break;
-  }
+  if (!on || stopping) { start(FIRST_SLEEP_TRACK); return; }
+  if (current >= LAST_SLEEP_TRACK) { stop(); return; }
+  start((Track)(current + 1));   // white noise, brown noise, rain, ocean, ... crickets, then off
 }
 
 void SleepSounds::stop() {

@@ -25,11 +25,11 @@
 #include <SSD1306Wire.h>
 #include <Adafruit_NeoPixel.h>
 #include <DFRobotDFPlayerMini.h>
-#include "../../src/pins.h"
-#include "../../src/climate.h"
-#include "../../src/presence.h"
-#include "../../src/room.h"
-#include "../../src/controls.h"
+#include "pins.h"
+#include "climate.h"
+#include "presence.h"
+#include "room.h"
+#include "controls.h"
 
 const int RING_SIZE = 16;
 const int TEST_COUNT = 9;
@@ -330,9 +330,9 @@ bool paused = false;
 int volume = 15;  // 0 to 30
 
 void beep() {
-  ledcWriteTone(0, 880);  // A5
+  ledcWriteTone(BUZZER, 880);  // A5
   delay(200);
-  ledcWriteTone(0, 0);
+  ledcWriteTone(BUZZER, 0);
 }
 
 void startSound() {
@@ -383,7 +383,7 @@ void runSound() {
 
 void stopSound() {
   if (playerReady) player.stop();
-  ledcWriteTone(0, 0);
+  ledcWriteTone(BUZZER, 0);
 }
 
 // ---------- menu ----------
@@ -430,8 +430,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(BUTTON, INPUT_PULLUP);
   pinMode(LED, OUTPUT);
-  ledcSetup(0, 5000, 8);
-  ledcAttachPin(BUZZER, 0);
+  ledcAttach(BUZZER, 5000, 8);   // ESP32 core 3.x: by pin, no channel numbers
 
   lcd.init();  // also starts I2C on SDA 21 / SCL 22
   lcd.flipScreenVertically();

@@ -23,28 +23,20 @@ static const char* stateName(AlarmState state) {
   }
 }
 
-static const char* soundName(Track sound) {
-  switch (sound) {
-    case TRACK_WHITE_NOISE: return "White noise";
-    case TRACK_RAIN:        return "Rain";
-    case TRACK_OCEAN:       return "Ocean";
-    default:                return "Alarm";
-  }
-}
-
 void printAlarm(const char* label, AlarmSettings settings) {
   char time[9];
   formatTime(settings.time, time, sizeof(time));
   Serial.printf("%s: %s, %s, %d min sunrise, %d min snooze, %s sound at %d%%\n",
                 label, time, settings.enabled ? "on" : "off",
                 settings.sunriseMinutes, settings.snoozeMinutes,
-                soundName(settings.sound), settings.volumePercent);
+                trackName(settings.sound), settings.volumePercent);
 }
 
 
-bool Web::begin(Alarms& alarms, SleepLog& log, Storage& storage, TimeKeeper& timeKeeper) {
+bool Web::begin(Alarms& alarms, SleepLog& log, Sound& sound, Storage& storage, TimeKeeper& timeKeeper) {
   this->alarms = &alarms;
   this->log = &log;
+  this->sound = &sound;
   this->storage = &storage;
   this->timeKeeper = &timeKeeper;
 
@@ -82,10 +74,21 @@ bool Web::joinHomeWifi() {
 
   if (!isConnected()) {
     Serial.println("Could not join WiFi.");
+    printNetworksInRange();
     return false;
   }
   Serial.printf("Page: http://%s.local  or  http://%s\n", ADDRESS_NAME, WiFi.localIP().toString().c_str());
   return true;
+}
+
+// Shows the exact names to put in secrets.h. The ESP32 only sees 2.4 GHz networks.
+void Web::printNetworksInRange() {
+  int found = WiFi.scanNetworks();
+  Serial.printf("WiFi networks the clock can see (%d):\n", found);
+  for (int i = 0; i < found; i++) {
+    Serial.printf("  \"%s\"\n", WiFi.SSID(i).c_str());
+  }
+  WiFi.scanDelete();
 }
 
 void Web::startOwnWifi() {
@@ -103,6 +106,8 @@ void Web::addRoutes() {
   server.on("/api/alarms/delete", HTTP_POST, [this]() { deleteAlarm(); });
   server.on("/api/log", HTTP_GET, [this]() { sendLog(); });
   server.on("/api/time", HTTP_POST, [this]() { setTimeFromPhone(); });
+  server.on("/api/sleep", HTTP_POST, [this]() { startSleepSound(); });
+  server.on("/api/sleep/stop", HTTP_POST, [this]() { stopSleepSound(); });
   server.on("/api/snooze", HTTP_POST, [this]() { snoozeFromPhone(); });
   server.on("/api/stop", HTTP_POST, [this]() { stopFromPhone(); });
   server.onNotFound([this]() { server.send(404, "text/plain", "Not found"); });
@@ -113,12 +118,17 @@ void Web::sendStatus() {
   ClockTime now = timeKeeper->now();
   bool hasClimate = log->count() > 0;
   ClimateReading newest = hasClimate ? log->get(log->count() - 1) : ClimateReading{};
-  char json[200];
+  Track playing = sound->playingTrack();
+  int sleepTrack = isSleepTrack(playing) ? playing : 0;
+
+  char json[300];
   snprintf(json, sizeof(json),
            "{\"timeSet\":%s,\"hour\":%d,\"minute\":%d,\"state\":\"%s\",\"active\":%d,"
+           "\"sleepTrack\":%d,\"sleepSoundsWork\":%s,"
            "\"hasClimate\":%s,\"temperatureF\":%.1f,\"humidity\":%.1f}",
            timeKeeper->isSet() ? "true" : "false", now.hour, now.minute,
            stateName(alarms->state()), alarms->activeIndex(),
+           sleepTrack, sound->usingBuzzer() ? "false" : "true",
            hasClimate ? "true" : "false",
            newest.temperatureF, newest.humidity);
   server.send(200, "application/json", json);
@@ -147,7 +157,8 @@ void Web::saveAlarm() {
   settings.enabled        = server.arg("enabled") == "1";
   settings.sunriseMinutes = constrain(server.arg("sunriseMinutes").toInt(), 0, 60);
   settings.snoozeMinutes  = constrain(server.arg("snoozeMinutes").toInt(), 1, 30);
-  settings.sound          = (Track)constrain(server.arg("sound").toInt(), TRACK_ALARM, TRACK_OCEAN);
+  int sound               = server.arg("sound").toInt();
+  settings.sound          = isAlarmTrack(sound) ? (Track)sound : TRACK_MORNING_JOY;
   settings.volumePercent  = constrain(server.arg("volume").toInt(), 0, 100);
 
   int id = server.hasArg("id") ? server.arg("id").toInt() : -1;
@@ -197,6 +208,27 @@ void Web::setTimeFromPhone() {
   }
   timeKeeper->setTime(seconds);
   Serial.println("Clock set from phone");
+  sendStatus();
+}
+
+void Web::startSleepSound() {
+  int track = server.arg("track").toInt();
+  if (!isSleepTrack(track)) {
+    server.send(400, "text/plain", "Not a sleep sound");
+    return;
+  }
+  int volume = constrain(server.arg("volume").toInt(), 0, 100);
+  sound->setVolume(volume);
+  sound->loop((Track)track);
+  Serial.printf("Sleep sound: %s at %d%%\n", trackName((Track)track), volume);
+  sendStatus();
+}
+
+void Web::stopSleepSound() {
+  if (isSleepTrack(sound->playingTrack())) {
+    sound->stop();
+    Serial.println("Sleep sound stopped from phone");
+  }
   sendStatus();
 }
 
