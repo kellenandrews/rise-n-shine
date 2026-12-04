@@ -63,7 +63,9 @@ public:
   void loop(Track track);        // repeat until stop()
   void stop();
 
-  void setVolume(int percent);   // 0 to 100
+  void setVolume(int percent);   // 0 to 100, right away (also cancels a fade)
+  void fadeTo(int percent, unsigned long ms);   // slide the volume there over ms milliseconds
+  int volume();                  // current volume, 0 to 100
   bool isPlaying();
   Track playingTrack();          // what is playing now, or TRACK_NONE
   bool usingBuzzer();            // true when there is no DFPlayer or no SD card
@@ -77,6 +79,13 @@ private:
   int retriesLeft = 0;
   bool useMp3Folder = true;   // turns false if the card has no mp3 folder
   int volumePercent = 60;
+  int sentLevel = -1;            // last 0 to 30 level sent to the DFPlayer
+
+  // Fades
+  int fadeFrom = 60;
+  int fadeTarget = 60;
+  unsigned long fadeStart = 0;
+  unsigned long fadeMs = 0;
 
   unsigned long beepingSince = 0;
   bool buzzerIsOn = false;
@@ -90,4 +99,5 @@ private:
   void startBuzzer();
   void updateBuzzer();
   void setBuzzer(bool on);
+  void sendVolume();
 };

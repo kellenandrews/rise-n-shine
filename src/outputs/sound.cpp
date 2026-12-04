@@ -27,7 +27,7 @@ const unsigned long ROUND_MS = BEEPING_MS + PAUSE_MS;
 
 
 bool Sound::begin() {
-  ledcSetup(BUZZER_CHANNEL, BEEP_HZ, 8);
+  ledcSetup(BUZZER_CHANNEL, BEEP_HZ, 8);   // this project's ESP32 core (2.0.x) uses channel numbers
   ledcAttachPin(BUZZER, BUZZER_CHANNEL);
   setBuzzer(false);
 
@@ -55,11 +55,24 @@ bool Sound::connectToPlayer() {
   // and then the player throws away the next command too (the first sound would never play).
   if (playerReady) delay(1000);
 
+  sentLevel = -1;   // a restarted player has forgotten its volume, so send it again
   setVolume(volumePercent);
   return playerReady;
 }
 
 void Sound::update() {
+  // Volume fade: work out where it should be now. sendVolume() only talks to the DFPlayer when the level changes.
+  if (fadeMs > 0) {
+    unsigned long elapsed = millis() - fadeStart;
+    if (elapsed >= fadeMs) {
+      volumePercent = fadeTarget;
+      fadeMs = 0;
+    } else {
+      volumePercent = fadeFrom + (long)(fadeTarget - fadeFrom) * (long)elapsed / (long)fadeMs;
+    }
+    sendVolume();
+  }
+
   if (playerReady) listenToPlayer();
   if (playing && usingBuzzer()) updateBuzzer();
 }
@@ -209,8 +222,28 @@ void Sound::stop() {
 
 
 void Sound::setVolume(int percent) {
+  fadeMs = 0;
   volumePercent = constrain(percent, 0, 100);
-  if (playerReady) player.volume(volumePercent * PLAYER_MAX_VOLUME / 100);
+  sendVolume();
+}
+
+void Sound::fadeTo(int percent, unsigned long ms) {
+  if (ms == 0) { setVolume(percent); return; }
+  fadeFrom = volumePercent;
+  fadeTarget = constrain(percent, 0, 100);
+  fadeStart = millis();
+  fadeMs = ms;
+}
+
+int Sound::volume() {
+  return volumePercent;
+}
+
+void Sound::sendVolume() {
+  int level = volumePercent * PLAYER_MAX_VOLUME / 100;
+  if (!playerReady || level == sentLevel) return;
+  player.volume(level);
+  sentLevel = level;
 }
 
 bool Sound::isPlaying() {
