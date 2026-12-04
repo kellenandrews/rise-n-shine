@@ -14,7 +14,7 @@ Team: Eric Bragg, Kellen Andrews, Kate Baranova
 ## Setup
 
 - WiFi: copy `src/web/secrets.example.h` to `src/web/secrets.h` and add your hotspot name and password.
-- Sounds: put MP3s on a micro SD card in an `mp3` folder. Alarms are `0001`–`0005`, sleep sounds `0011`–`0018` (see `src/outputs/sound.h`). No card means the alarm beeps on the buzzer.
+- Sounds: put the 13 MP3s in a folder named `mp3` on a FAT32 micro SD card. Alarms are `0001`–`0005`, sleep sounds `0011`–`0018` (see `src/outputs/sound.h`). No card means the alarm beeps on the buzzer.
 - Pins: all in `src/pins.h`.
 
 ## Build

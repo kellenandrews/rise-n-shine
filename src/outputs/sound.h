@@ -5,7 +5,8 @@
 // Sleep sounds need the SD card; without it they don't play.
 #pragma once
 
-// Track numbers match the files in the SD card's mp3 folder (mp3/0001.mp3, ...).
+// Track numbers match the file names on the SD card: mp3/0001.mp3, mp3/0002.mp3, ...
+// With no mp3 folder it falls back to the order the files were copied onto the card.
 // Alarm sounds are 1 to 9, sleep sounds are 11 and up.
 enum Track {
   TRACK_NONE = 0,
@@ -72,12 +73,20 @@ private:
   bool playing = false;
   Track currentTrack = TRACK_NONE;
   bool repeating = false;
+  unsigned long playRequestedAt = 0;
+  int retriesLeft = 0;
+  bool useMp3Folder = true;   // turns false if the card has no mp3 folder
   int volumePercent = 60;
 
   unsigned long beepingSince = 0;
   bool buzzerIsOn = false;
 
   bool canPlay(Track track);
+  void listenToPlayer();
+  void startTrack(Track track);
+  void retryIfMissed();
+  void sendPlay(Track track);
+  bool connectToPlayer();
   void startBuzzer();
   void updateBuzzer();
   void setBuzzer(bool on);

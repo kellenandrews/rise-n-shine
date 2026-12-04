@@ -10,6 +10,7 @@
  *   3  DFPlayer       (plays track 1;  + / - volume,  n next track,  p pause/resume)
  *   4  Ultrasonic     (distance 5 times a second)
  *   5  Presence       (prints WAVE and STANDING as they happen)
+ *   6  Potentiometer  (knob position, 0 to 100 %)
  *   0  stop the current test
  * Or press B1 to step to the next test.
  */
@@ -81,27 +82,36 @@ int volume = 15;  // 0 to 30
 void startDFPlayer() {
   Serial.println("\n[3] DFPlayer");
   dfSerial.begin(9600, SERIAL_8N1, DFPLAYER_RX, DFPLAYER_TX);
-  playerReady = player.begin(dfSerial);
-  if (!playerReady) {
-    if (player.readType() == TimeOut) {
-      // Nothing came back at all, so the wiring is the problem.
-      Serial.println("  FAIL: no answer from the DFPlayer.");
-      Serial.println("  Check: TX/RX swapped? 1k resistor on RX? 5V and GND connected?");
-    } else {
-      // It replied, so wiring is good; it just has nothing to play.
-      Serial.println("  WIRING PASS: the DFPlayer answered.");
-      Serial.println("  No SD card found: insert one (FAT32, files named 0001.mp3, 0002.mp3 ...) to hear sound.");
-    }
+  bool answered = player.begin(dfSerial);
+  if (!answered && player.readType() == TimeOut) {
+    // Nothing came back at all, so the wiring is the problem.
+    Serial.println("  FAIL: no answer from the DFPlayer.");
+    Serial.println("  Check: TX/RX swapped? 1k resistor on RX? 5V and GND connected?");
     current = 0;
     return;
   }
-  int files = player.readFileCounts();
-  Serial.printf("  PASS: DFPlayer answered, %d file(s) on the SD card\n", files);
-  if (files <= 0) Serial.println("  CHECK: no files found on the card");
+  Serial.println("  WIRING PASS: the DFPlayer answered.");
+
+  // The card can take a couple of seconds to load after a reset, so ask a few times.
+  int files = -1;
+  for (int tries = 0; tries < 6 && files <= 0; tries++) {
+    delay(500);
+    files = player.readFileCounts();
+  }
+  if (files > 0) {
+    Serial.printf("  CARD PASS: %d file(s) on the SD card\n", files);
+  } else {
+    Serial.println("  CARD FAIL: can't read the SD card.");
+    Serial.println("  Check: card pushed in until it clicks? Formatted FAT32 (MS-DOS FAT)? VCC on 5V, not 3.3V?");
+  }
+
+  // Try to play anyway: if the blue LED lights up, the card works even if the count failed.
+  playerReady = true;
   player.volume(volume);
   player.play(1);
   paused = false;
-  Serial.println("  Playing track 1.  + / - volume,  n next,  p pause/resume.  Did you hear it?");
+  Serial.println("  Playing the first file on the card.  + / - volume,  n next,  p pause/resume.");
+  Serial.println("  Did you hear it? Is the LED on the DFPlayer lit?");
 }
 
 void dfPlayerKey(char c) {
@@ -183,6 +193,20 @@ void runPresence() {
   wasStanding = standing;
 }
 
+// ---------- 6. Potentiometer ----------
+void startPot() {
+  Serial.println("\n[6] Potentiometer");
+  Serial.println("  Turn the knob all the way both ways: it should go from about 0 % to 100 %.");
+}
+
+void runPot() {
+  if (millis() - lastRun < 200) return;
+  lastRun = millis();
+  int raw = analogRead(POT);  // 0 to 4095
+  int percent = raw * 100 / 4095;
+  Serial.printf("  %4d   %3d %%\n", raw, percent);
+}
+
 // ---------- menu ----------
 void printMenu() {
   Serial.println("\n=== Rise N Shine parts test ===");
@@ -191,6 +215,7 @@ void printMenu() {
   Serial.println("  3  DFPlayer sound");
   Serial.println("  4  Ultrasonic distance");
   Serial.println("  5  Presence (wave / standing)");
+  Serial.println("  6  Potentiometer");
   Serial.println("  0  stop");
   Serial.println("Type a number, or press B1 for the next test.");
 }
@@ -205,6 +230,7 @@ void startTest(int n) {
     case 3: startDFPlayer(); break;
     case 4: startUltrasonic(); break;
     case 5: startPresence(); break;
+    case 6: startPot(); break;
     default: current = 0; printMenu(); break;
   }
 }
@@ -220,14 +246,14 @@ void setup() {
 void loop() {
   while (Serial.available()) {
     char c = Serial.read();
-    if (c >= '0' && c <= '5') startTest(c - '0');
+    if (c >= '0' && c <= '6') startTest(c - '0');
     else if (current == 3) dfPlayerKey(c);
   }
 
   bool button = digitalRead(BUTTON);
   if (button == LOW && lastButton == HIGH) {
     delay(30);  // debounce
-    startTest(current % 5 + 1);
+    startTest(current % 6 + 1);
   }
   lastButton = button;
 
@@ -235,4 +261,5 @@ void loop() {
   if (current == 3) runDFPlayer();
   if (current == 4) runUltrasonic();
   if (current == 5) runPresence();
+  if (current == 6) runPot();
 }
