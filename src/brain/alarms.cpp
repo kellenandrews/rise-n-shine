@@ -28,6 +28,7 @@ int Alarms::count() {
 }
 
 AlarmSettings Alarms::settings(int index) {
+  if (index == TEST_ALARM) return testAlarm.settings();
   if (!isValid(index)) return {};
   return alarms[index].settings();
 }
@@ -55,18 +56,23 @@ void Alarms::remove(int index) {
 
 int Alarms::activeIndex() {
   int active = -1;
+  int mostUrgent = 0;
   for (int i = 0; i < stored; i++) {
     int thisOne = urgency(alarms[i].state());
-    if (thisOne > 0 && (active == -1 || thisOne > urgency(alarms[active].state()))) {
+    if (thisOne > mostUrgent) {
       active = i;
+      mostUrgent = thisOne;
     }
   }
+  if (urgency(testAlarm.state()) > mostUrgent) active = TEST_ALARM;
   return active;
 }
 
 AlarmState Alarms::state() {
   int active = activeIndex();
-  return active == -1 ? AlarmState::Idle : alarms[active].state();
+  if (active == -1) return AlarmState::Idle;
+  if (active == TEST_ALARM) return testAlarm.state();
+  return alarms[active].state();
 }
 
 bool Alarms::isRinging() {
@@ -90,12 +96,23 @@ void Alarms::snooze() {
   for (int i = 0; i < stored; i++) {
     alarms[i].snooze();
   }
+  testAlarm.stop();
 }
 
 void Alarms::stop() {
   for (int i = 0; i < stored; i++) {
     alarms[i].stop();
   }
+  testAlarm.stop();
+}
+
+void Alarms::ringTest(Track sound, int volumePercent) {
+  AlarmSettings test = {};
+  test.sound = sound;
+  test.volumePercent = volumePercent;
+  test.snoozeMinutes = 0;
+  testAlarm.begin(test);
+  testAlarm.ringNow();
 }
 
 bool Alarms::isValid(int index) {

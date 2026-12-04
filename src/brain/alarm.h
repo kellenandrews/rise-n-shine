@@ -30,6 +30,7 @@ public:
 
   void snooze();
   void stop();
+  void ringNow();     // skip straight to ringing (the site's test alarm)
 
   AlarmSettings settings();
   void setSettings(AlarmSettings settings);

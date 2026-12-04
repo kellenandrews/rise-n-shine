@@ -12,6 +12,7 @@
 //   POST /api/sleep/stop     stop the sleep sound
 //   POST /api/snooze  snooze the ringing alarm
 //   POST /api/stop    stop the alarm that is going
+//   POST /api/test-alarm     ring a test alarm in 10 seconds (fields "sound", "volume")
 #pragma once
 
 #include <WebServer.h>
@@ -38,6 +39,12 @@ private:
   Storage* storage = nullptr;
   TimeKeeper* timeKeeper = nullptr;
 
+  // The test alarm waits here for its 10 seconds.
+  bool testWaiting = false;
+  unsigned long testRingsAt = 0;
+  Track testSound = TRACK_MORNING_JOY;
+  int testVolume = 80;
+
   bool joinHomeWifi();
   void printNetworksInRange();
   void startOwnWifi();
@@ -53,4 +60,6 @@ private:
   void stopSleepSound();
   void snoozeFromPhone();
   void stopFromPhone();
+  void startTestAlarm();
+  void ringTestAlarmWhenDue();
 };

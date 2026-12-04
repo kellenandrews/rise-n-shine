@@ -105,6 +105,27 @@ void test_removing_a_ringing_alarm_quiets_it() {
 void setUp() {}
 void tearDown() {}
 
+void test_test_alarm_rings_and_stops() {
+  Alarms alarms;
+  alarms.begin(nullptr, 0);
+
+  alarms.ringTest(TRACK_DREAMCORE, 80);
+  assertState(AlarmState::Ringing, alarms);
+  TEST_ASSERT_EQUAL(Alarms::TEST_ALARM, alarms.activeIndex());
+  TEST_ASSERT_EQUAL(TRACK_DREAMCORE, alarms.activeSettings().sound);
+  TEST_ASSERT_EQUAL(0, alarms.count());   // not added to the list
+
+  alarms.update({7, 30});                 // time passing doesn't end it
+  assertState(AlarmState::Ringing, alarms);
+
+  alarms.snooze();                        // a snooze just ends a test
+  assertState(AlarmState::Idle, alarms);
+
+  alarms.ringTest(TRACK_CHIME, 80);
+  alarms.stop();
+  assertState(AlarmState::Idle, alarms);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_no_alarms_is_idle);
@@ -115,5 +136,6 @@ int main() {
   RUN_TEST(test_add_change_and_remove);
   RUN_TEST(test_list_holds_at_most_10);
   RUN_TEST(test_removing_a_ringing_alarm_quiets_it);
+  RUN_TEST(test_test_alarm_rings_and_stops);
   return UNITY_END();
 }

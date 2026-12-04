@@ -130,6 +130,18 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
     <div class="row empty" id="sleepNeedsCard" hidden>Needs the SD card</div>
   </div>
 
+  <h2>Test alarm</h2>
+  <div class="group">
+    <label class="row">Sound
+      <select id="testSound">
+        <option value="1">Morning Joy</option><option value="2">Soft Plucks</option>
+        <option value="3">Lo-fi</option><option value="4">Dreamcore</option><option value="5">Chime</option>
+      </select>
+    </label>
+    <label class="row">Volume <input type="range" id="testVolume" min="0" max="100" value="80"></label>
+    <button class="row link" id="testAlarm">Ring in 10 seconds</button>
+  </div>
+
   <h2>Bedroom</h2>
   <div class="group" id="bedroom">
     <div class="row"><span>Temperature</span><span class="value skeleton" id="temperature">68°F</span></div>
@@ -322,8 +334,15 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
   function showRinging() {
     const card = byId("ringing");
     const alarm = alarms[status.active];
-    card.hidden = status.state === "Idle" || !alarm;
+    card.hidden = status.state === "Idle" || (!alarm && !status.testing);
     if (card.hidden) return;
+
+    if (status.testing) {
+      byId("ringTitle").textContent = "Test alarm";
+      byId("ringTime").textContent = "Wave, block the sensor, or tap Stop";
+      byId("snooze").hidden = false;
+      return;
+    }
 
     const alarmTime = formatTime(alarm.hour, alarm.minute);
     const titles = { Sunrise: "Sunrise", Ringing: "Alarm", Snoozed: "Snoozed" };
@@ -386,6 +405,21 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
     loadStatus();
   }
 
+  // ---------- test alarm ----------
+
+  async function startTestAlarm() {
+    const button = byId("testAlarm");
+    await request("/api/test-alarm", { sound: byId("testSound").value, volume: byId("testVolume").value });
+    button.disabled = true;
+    for (let seconds = 10; seconds > 0; seconds--) {
+      button.textContent = "Ringing in " + seconds + "...";
+      await new Promise((done) => setTimeout(done, 1000));
+    }
+    button.textContent = "Ring in 10 seconds";
+    button.disabled = false;
+    loadStatus();
+  }
+
   // ---------- last night ----------
 
   function drawChart(name, values, unit) {
@@ -425,6 +459,7 @@ const char WEB_PAGE[] PROGMEM = R"page(<!doctype html>
   byId("sleepVolume").addEventListener("change", changeSleepSound);
   byId("snooze").addEventListener("click", () => press("/api/snooze"));
   byId("stop").addEventListener("click", () => press("/api/stop"));
+  byId("testAlarm").addEventListener("click", startTestAlarm);
 
   loadAlarms().then(loadStatus);
   loadLog();

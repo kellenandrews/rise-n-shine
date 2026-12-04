@@ -8,6 +8,7 @@
 class Alarms {
 public:
   static const int MAX_ALARMS = 10;
+  static const int TEST_ALARM = MAX_ALARMS;   // activeIndex() while the test alarm is the one going
 
   void begin(const AlarmSettings* list, int count);
   void update(ClockTime now);
@@ -27,9 +28,14 @@ public:
   void snooze();                     // snoozes every ringing alarm
   void stop();                       // stops every alarm that is going
 
+  // Rings a test alarm right now, to try the sound, snooze and stop. It isn't in the list,
+  // isn't saved, and a snooze just ends it.
+  void ringTest(Track sound, int volumePercent);
+
 private:
   Alarm alarms[MAX_ALARMS];
   int stored = 0;
+  Alarm testAlarm;
 
   bool isValid(int index);
 };

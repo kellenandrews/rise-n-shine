@@ -51,6 +51,7 @@ bool Web::begin(Alarms& alarms, SleepLog& log, Sound& sound, Storage& storage, T
 
 void Web::update() {
   server.handleClient();
+  ringTestAlarmWhenDue();
 }
 
 bool Web::isConnected() {
@@ -110,6 +111,7 @@ void Web::addRoutes() {
   server.on("/api/sleep/stop", HTTP_POST, [this]() { stopSleepSound(); });
   server.on("/api/snooze", HTTP_POST, [this]() { snoozeFromPhone(); });
   server.on("/api/stop", HTTP_POST, [this]() { stopFromPhone(); });
+  server.on("/api/test-alarm", HTTP_POST, [this]() { startTestAlarm(); });
   server.onNotFound([this]() { server.send(404, "text/plain", "Not found"); });
 }
 
@@ -121,13 +123,14 @@ void Web::sendStatus() {
   Track playing = sound->playingTrack();
   int sleepTrack = isSleepTrack(playing) ? playing : 0;
 
-  char json[300];
+  char json[350];
   snprintf(json, sizeof(json),
-           "{\"timeSet\":%s,\"hour\":%d,\"minute\":%d,\"state\":\"%s\",\"active\":%d,"
+           "{\"timeSet\":%s,\"hour\":%d,\"minute\":%d,\"state\":\"%s\",\"active\":%d,\"testing\":%s,"
            "\"sleepTrack\":%d,\"sleepSoundsWork\":%s,"
            "\"hasClimate\":%s,\"temperatureF\":%.1f,\"humidity\":%.1f}",
            timeKeeper->isSet() ? "true" : "false", now.hour, now.minute,
            stateName(alarms->state()), alarms->activeIndex(),
+           alarms->activeIndex() == Alarms::TEST_ALARM ? "true" : "false",
            sleepTrack, sound->usingBuzzer() ? "false" : "true",
            hasClimate ? "true" : "false",
            newest.temperatureF, newest.humidity);
@@ -242,4 +245,21 @@ void Web::stopFromPhone() {
   Serial.println("Stop tapped on phone");
   alarms->stop();
   sendStatus();
+}
+
+void Web::startTestAlarm() {
+  int sound = server.arg("sound").toInt();
+  testSound = isAlarmTrack(sound) ? (Track)sound : TRACK_MORNING_JOY;
+  testVolume = constrain(server.arg("volume").toInt(), 0, 100);
+  testRingsAt = millis() + 10000;
+  testWaiting = true;
+  Serial.printf("Test alarm: %s at %d%% rings in 10 seconds\n", trackName(testSound), testVolume);
+  sendStatus();
+}
+
+void Web::ringTestAlarmWhenDue() {
+  if (!testWaiting || millis() < testRingsAt) return;
+  testWaiting = false;
+  Serial.println("Test alarm ringing");
+  alarms->ringTest(testSound, testVolume);
 }

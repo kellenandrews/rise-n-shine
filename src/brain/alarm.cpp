@@ -73,6 +73,11 @@ void Alarm::snooze() {
   currentState = AlarmState::Snoozed;
 }
 
+void Alarm::ringNow() {
+  currentState = AlarmState::Ringing;
+  doneForToday = false;
+}
+
 void Alarm::stop() {
   if (currentState == AlarmState::Idle) return;
   currentState = AlarmState::Idle;
