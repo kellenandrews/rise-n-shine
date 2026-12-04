@@ -30,7 +30,6 @@ Team: Eric Bragg, Kellen Andrews, Kate Baranova
 
 Each part is its own class in `src/`, grouped into `brain/`, `memory/`, `web/`, `sensors/` and `outputs/`. `RiseNShine.ino` connects them.
 
-- Done: Alarm, Alarms, TimeKeeper, Storage, SleepLog, Web, Presence, Sound
-- To do: Light, Screen, Climate, Room, Controls
+- Done: Alarm, Alarms, TimeKeeper, Storage, SleepLog, Web, Presence, Sound, Light, Screen, Climate, Room, Controls
 
 Outputs read `alarms.state()` and `alarms.sunriseProgress()` (0 to 1) in `loop()`.
