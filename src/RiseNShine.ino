@@ -37,7 +37,7 @@ Screen screen;
 Controls controls;
 
 AlarmState lastReportedState = AlarmState::Idle;
-bool nightLightOn = true;   // on at startup; tap the touch pad to switch it off or back on
+bool nightLightOn = false;  // the ring stays dark until a sunrise; tap the touch pad for a night light
 
 void updateScreen(bool clockSet, ClockTime now);
 
@@ -90,7 +90,7 @@ void setup() {
   startupStep("Temperature sensor");
   if (!climate.begin()) Serial.println("AM2320 did not answer: check SDA 21 / SCL 22");
   startupStep("WiFi");
-  web.begin(alarms, sleepLog, sound, storage, timeKeeper);
+  web.begin(alarms, sleepLog, sound, sleepSounds, storage, timeKeeper);
   timeKeeper.begin();
 
   Serial.println("Startup: done");

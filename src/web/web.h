@@ -18,6 +18,7 @@
 #include <WebServer.h>
 #include "alarms.h"
 #include "sleeplog.h"
+#include "sleepsounds.h"
 #include "sound.h"
 #include "storage.h"
 #include "timekeeper.h"
@@ -27,7 +28,8 @@ void printAlarm(const char* label, AlarmSettings settings);
 
 class Web {
 public:
-  bool begin(Alarms& alarms, SleepLog& log, Sound& sound, Storage& storage, TimeKeeper& timeKeeper);
+  bool begin(Alarms& alarms, SleepLog& log, Sound& sound, SleepSounds& sleepSounds,
+             Storage& storage, TimeKeeper& timeKeeper);
   void update();        // call every loop; answers requests
   bool isConnected();   // true when on home WiFi, false when running its own network
 
@@ -36,6 +38,7 @@ private:
   Alarms* alarms = nullptr;
   SleepLog* log = nullptr;
   Sound* sound = nullptr;
+  SleepSounds* sleepSounds = nullptr;
   Storage* storage = nullptr;
   TimeKeeper* timeKeeper = nullptr;
 

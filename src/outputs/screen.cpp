@@ -108,7 +108,7 @@ void Screen::draw() {
   const char* message = brief[0] != '\0' ? brief : lasting;
   if (message[0] != '\0') {
     lcd.setFont(ArialMT_Plain_10);
-    lcd.drawString(64, 52, message);
+    lcd.drawString(64, 51, message);   // 10 pt text is 13 px tall, so this ends on the last row
   }
 
   lcd.display();

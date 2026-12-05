@@ -2,15 +2,16 @@
 #include "pins.h"
 #include "light.h"
 
-// The sunrise, as colors along the way. Progress 0 is dark, 1 is warm white.
+// The sunrise, as colors along the way. Progress 0 is a dim red glow, 1 is warm white.
+// It starts at a glow you can see, not black: after gamma correction anything darker
+// rounds to off, and the ring would stay dark for the first several minutes.
 struct SunriseStep {
   float at;
   uint8_t r, g, b;
 };
 
 static const SunriseStep SUNRISE[] = {
-  {0.00f,   0,   0,   0},   // dark
-  {0.15f,  60,   2,   0},   // first glow, deep red
+  {0.00f, 160,   8,   0},   // first glow, deep red (about 10 of 255 after the 50% ceiling and gamma)
   {0.40f, 255,  50,   0},   // orange
   {0.70f, 255, 130,  30},   // golden
   {1.00f, 255, 210, 160},   // warm white

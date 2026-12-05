@@ -29,7 +29,9 @@ public:
   void setDim(bool dim);                // lower contrast for a dark room
 
 private:
-  SSD1306Wire lcd{0x3c, SDA, SCL};
+  // 100 kHz: the library's default 700 kHz is too fast with the AM2320 on the same wires,
+  // and garbled transfers shift the picture (text cut off and wrapped to the other edge).
+  SSD1306Wire lcd{0x3c, SDA, SCL, GEOMETRY_128_64, I2C_ONE, 100000};
   bool changed = true;
 
   bool clockKnown = false;

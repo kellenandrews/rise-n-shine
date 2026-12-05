@@ -33,10 +33,12 @@ void printAlarm(const char* label, AlarmSettings settings) {
 }
 
 
-bool Web::begin(Alarms& alarms, SleepLog& log, Sound& sound, Storage& storage, TimeKeeper& timeKeeper) {
+bool Web::begin(Alarms& alarms, SleepLog& log, Sound& sound, SleepSounds& sleepSounds,
+                Storage& storage, TimeKeeper& timeKeeper) {
   this->alarms = &alarms;
   this->log = &log;
   this->sound = &sound;
+  this->sleepSounds = &sleepSounds;
   this->storage = &storage;
   this->timeKeeper = &timeKeeper;
 
@@ -221,17 +223,17 @@ void Web::startSleepSound() {
     return;
   }
   int volume = constrain(server.arg("volume").toInt(), 0, 100);
-  sound->setVolume(volume);
-  sound->loop((Track)track);
-  Serial.printf("Sleep sound: %s at %d%%\n", trackName((Track)track), volume);
+  sleepSounds->setVolume(volume);
+
+  // Moving the volume slider sends the same sound again: just change the volume.
+  bool alreadyPlaying = sleepSounds->isOn() && sleepSounds->track() == track;
+  if (!alreadyPlaying) sleepSounds->start((Track)track);
   sendStatus();
 }
 
 void Web::stopSleepSound() {
-  if (isSleepTrack(sound->playingTrack())) {
-    sound->stop();
-    Serial.println("Sleep sound stopped from phone");
-  }
+  Serial.println("Sleep sound stopped from phone");
+  sleepSounds->stop();
   sendStatus();
 }
 

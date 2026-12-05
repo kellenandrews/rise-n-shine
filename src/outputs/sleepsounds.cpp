@@ -42,7 +42,13 @@ void SleepSounds::update(Controls& controls) {
 
 void SleepSounds::start(Track track) {
   if (!sound || !allowed) return;
-  if (sound->usingBuzzer()) {
+
+  // Volume first, then play. No fade-in: a fade sends a volume command every few
+  // milliseconds, and the DFPlayer drops the play command sent in among them.
+  // loop() also tries the DFPlayer again if it wasn't ready when the board started.
+  sound->setVolume(volume);
+  sound->loop(track);
+  if (sound->playingTrack() != track) {
     Serial.println("Sleep sound: no DFPlayer or SD card");
     return;
   }
@@ -50,9 +56,6 @@ void SleepSounds::start(Track track) {
   on = true;
   stopping = false;
   startedAt = millis();
-  sound->setVolume(0);
-  sound->loop(track);
-  sound->fadeTo(volume, FADE_IN_MS);
   Serial.printf("Sleep sound: %s at %d%%\n", trackName(track), volume);
 }
 
@@ -68,6 +71,11 @@ void SleepSounds::stop() {
   stopAt = millis() + FADE_OUT_MS;
   sound->fadeTo(0, FADE_OUT_MS);
   Serial.println("Sleep sound: off");
+}
+
+void SleepSounds::setVolume(int percent) {
+  volume = constrain(percent, 0, 100);
+  if (isOn()) sound->setVolume(volume);
 }
 
 bool SleepSounds::isOn() {
